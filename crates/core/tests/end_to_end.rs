@@ -1,0 +1,222 @@
+//! Two engines talking over real sockets, with a fake torrent app.
+
+use linkrelay_core::*;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const MAGNET: &str = "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=Test";
+
+#[derive(Clone, Default)]
+struct FakeApp {
+    opened: Arc<Mutex<Vec<String>>>,
+    fail: Arc<Mutex<bool>>,
+}
+
+impl Opener for FakeApp {
+    fn open(&self, target: OpenTarget<'_>, _app: Option<&App>) -> anyhow::Result<()> {
+        if *self.fail.lock().unwrap() {
+            anyhow::bail!("no torrent app");
+        }
+        self.opened.lock().unwrap().push(match target {
+            OpenTarget::Magnet(m) => m.to_string(),
+            OpenTarget::TorrentFile(p) => {
+                assert!(p.exists() && p.extension().unwrap() == "torrent");
+                p.display().to_string()
+            }
+        });
+        Ok(())
+    }
+}
+
+struct Pc {
+    engine: Arc<Engine>,
+    app: FakeApp,
+    dir: tempfile::TempDir,
+}
+
+fn pc(role: Role, port: u16) -> Pc {
+    let dir = tempfile::tempdir().unwrap();
+    let app = FakeApp::default();
+    let engine = Engine::new(dir.path(), &format!("{role:?}"), port, Box::new(app.clone())).unwrap();
+    engine.set_role(role).unwrap();
+    Pc { engine, app, dir }
+}
+
+async fn until(what: &str, f: impl Fn() -> bool) {
+    for _ in 0..300 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("timed out waiting for: {what}");
+}
+
+async fn addr(rx: &Pc) -> Vec<String> {
+    until("listening", || rx.engine.snapshot().port.is_some()).await;
+    vec![format!("127.0.0.1:{}", rx.engine.snapshot().port.unwrap())]
+}
+
+async fn paired(port: u16) -> (Pc, Pc) {
+    let (tx, rx) = (pc(Role::Sender, 0), pc(Role::Receiver, port));
+    let at = addr(&rx).await;
+    let code = rx.engine.open_pairing().unwrap();
+    tx.engine.pair(&at, &code).await.unwrap();
+    until("online", || online(&tx) && online(&rx)).await;
+    (tx, rx)
+}
+
+fn online(p: &Pc) -> bool {
+    p.engine.snapshot().peers.iter().any(|p| p.online)
+}
+
+fn status(p: &Pc) -> Vec<Status> {
+    p.engine.snapshot().items.iter().map(|i| i.status).collect()
+}
+
+fn torrent(dir: &Path, name: &str, padding: usize) -> String {
+    let path = dir.join("x.torrent");
+    let mut b = format!("d4:infod4:name{}:{name}6:pieces{padding}:", name.len()).into_bytes();
+    b.extend(vec![0xff; padding]);
+    b.extend(b"ee");
+    std::fs::write(&path, b).unwrap();
+    path.display().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sends_opens_and_syncs_deletes() {
+    let (tx, rx) = paired(0).await;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    tx.engine.handle_os_argument(MAGNET).unwrap(); // double click
+    until("opened on both", || status(&tx) == [Status::Opened] && status(&rx) == [Status::Opened]).await;
+    assert_eq!(*rx.app.opened.lock().unwrap(), [MAGNET]);
+    assert!(tx.app.opened.lock().unwrap().is_empty(), "nothing may open on the sender");
+
+    // A large torrent, saved to a chosen folder.
+    let folder = tempfile::tempdir().unwrap();
+    rx.engine.set_save_folder(Some(folder.path().into())).unwrap();
+    let file = torrent(tx.dir.path(), "../evil", 5_000_000);
+    tx.engine.handle_os_argument(&file).unwrap();
+    until("torrent opened", || status(&tx) == [Status::Opened; 2]).await;
+    let saved = folder.path().join("_evil.torrent");
+    assert_eq!(std::fs::read(saved).unwrap(), std::fs::read(&file).unwrap());
+
+    // Delete one from each end.
+    let ids: Vec<_> = tx.engine.snapshot().items.iter().map(|i| i.id.clone()).collect();
+    tx.engine.delete(&ids[..1]).unwrap();
+    rx.engine.delete(&ids[1..]).unwrap();
+    until("both empty", || status(&tx).is_empty() && status(&rx).is_empty()).await;
+    assert!(folder.path().join("_evil.torrent").exists(), "the user's copy stays");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queues_while_away_and_survives_restart() {
+    let (tx, rx) = paired(0).await;
+    let port = rx.engine.snapshot().port.unwrap();
+    let rx_dir = rx.dir;
+    // The receiver goes away. Role Unset stops its tasks without losing data.
+    let key = std::fs::read(rx_dir.path().join("config.json")).unwrap();
+    rx.engine.set_role(Role::Unset).unwrap();
+    std::fs::write(rx_dir.path().join("config.json"), key).unwrap();
+    until("offline", || !online(&tx)).await;
+
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    let file = torrent(tx.dir.path(), "away", 10);
+    tx.engine.handle_os_argument(&file).unwrap();
+    std::fs::remove_file(&file).unwrap(); // the browser's copy may be cleaned up
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(status(&tx), [Status::Waiting; 2]);
+
+    // The sender restarts too, from disk.
+    let copy = tempfile::tempdir().unwrap();
+    tx.engine.set_name("keep").ok();
+    copy_dir(tx.dir.path(), copy.path());
+    tx.engine.set_role(Role::Unset).unwrap();
+    let tx2 = Engine::new(copy.path(), "x", 0, Box::new(FakeApp::default())).unwrap();
+    assert_eq!(tx2.snapshot().items.len(), 2);
+    tx2.start();
+
+    let app = FakeApp::default();
+    let rx2 = Engine::new(rx_dir.path(), "x", port, Box::new(app.clone())).unwrap();
+    rx2.start();
+    until("delivered", || tx2.snapshot().items.iter().all(|i| i.status == Status::Opened)).await;
+    assert_eq!(app.opened.lock().unwrap().len(), 2);
+    assert_eq!(app.opened.lock().unwrap()[0], MAGNET, "oldest first");
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let dest = to.join(e.file_name());
+        if e.path().is_dir() {
+            std::fs::create_dir_all(&dest).unwrap();
+            copy_dir(&e.path(), &dest);
+        } else {
+            std::fs::copy(e.path(), dest).unwrap();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_items_can_be_retried_from_the_sender() {
+    let (tx, rx) = paired(0).await;
+    *rx.app.fail.lock().unwrap() = true;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    until("failed", || status(&tx) == [Status::Failed]).await;
+    let item = tx.engine.snapshot().items[0].clone();
+    assert_eq!(item.error.as_deref(), Some("no torrent app"));
+    // Failing twice in a row must still answer the second request.
+    tx.engine.retry(&item.id).unwrap();
+    until("failed again", || {
+        let i = &tx.engine.snapshot().items[0];
+        i.status == Status::Failed && !i.reopen
+    })
+    .await;
+    *rx.app.fail.lock().unwrap() = false;
+    tx.engine.retry(&item.id).unwrap();
+    until("opened", || status(&tx) == [Status::Opened]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_needs_the_right_code() {
+    let (tx, rx) = (pc(Role::Sender, 0), pc(Role::Receiver, 0));
+    let at = addr(&rx).await;
+    assert!(tx.engine.pair(&at, "123456").await.is_err(), "no code shown");
+    let code = rx.engine.open_pairing().unwrap();
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    for _ in 0..5 {
+        let e = tx.engine.pair(&at, wrong).await.unwrap_err().to_string();
+        assert!(e.contains("doesn't match"), "{e}");
+    }
+    assert!(tx.engine.pair(&at, &code).await.is_err(), "too many guesses");
+    assert!(rx.engine.snapshot().peers.is_empty() && tx.engine.snapshot().peers.is_empty());
+    let code = rx.engine.open_pairing().unwrap();
+    tx.engine.pair(&at, &code).await.unwrap();
+    assert!(rx.engine.snapshot().pairing_code.is_none(), "a code works once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removed_sender_is_refused() {
+    let (tx, rx) = paired(0).await;
+    let key = rx.engine.snapshot().peers[0].key.clone();
+    let port = rx.engine.snapshot().port;
+    rx.engine.unpair(&key).unwrap();
+    until("offline", || !online(&tx)).await;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    if rx.engine.snapshot().port == port {
+        until("told why", || tx.engine.snapshot().problem.is_some()).await;
+    }
+    assert_eq!(status(&tx), [Status::Waiting]);
+    assert!(rx.engine.snapshot().items.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn receiver_that_is_its_own_default_app_does_not_loop() {
+    let (tx, rx) = paired(0).await;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    until("opened", || status(&rx) == [Status::Opened]).await;
+    // The "default app" turns out to be us.
+    assert!(rx.engine.handle_os_argument(MAGNET).is_err());
+    until("reported", || status(&tx) == [Status::Failed]).await;
+    assert_eq!(rx.app.opened.lock().unwrap().len(), 1);
+}

@@ -1,0 +1,251 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod defaults;
+
+use linkrelay_core::{engine::DEFAULT_PORT, link::looks_like_link, DefaultAppOpener, Engine, Role};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+
+const HIDDEN: &str = "--hidden";
+
+/// Links that arrived while the app was still starting.
+#[derive(Default)]
+struct Early {
+    links: Mutex<Vec<String>>,
+}
+
+fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+
+    let app = tauri::Builder::default()
+        // Must come first: a second start hands its link to the running app and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if !receive_args(app, args.into_iter().skip(1), Path::new(&cwd)) {
+                show_window(app);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN]),
+        ))
+        .manage(Early::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::snapshot,
+            commands::set_role,
+            commands::set_name,
+            commands::add_text,
+            commands::add_files,
+            commands::pick_torrents,
+            commands::delete,
+            commands::retry,
+            commands::open_pairing,
+            commands::close_pairing,
+            commands::pair,
+            commands::unpair,
+            commands::pick_app,
+            commands::set_app_options,
+            commands::clear_app,
+            commands::pick_folder,
+            commands::clear_folder,
+            commands::system_status,
+            commands::make_default,
+            commands::set_autostart,
+        ])
+        .setup(|app| Ok(setup(app.handle())?))
+        .build(tauri::generate_context!())
+        .expect("Link Relay couldn't start");
+
+    app.run(|_app, event| match event {
+        // Closing the window leaves the app working in the tray.
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        // macOS delivers clicked links and files as events, not arguments.
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            for url in urls {
+                receive(_app, url.as_str());
+            }
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_window(_app),
+        _ => {}
+    });
+}
+
+fn setup(app: &AppHandle) -> anyhow::Result<()> {
+    // No Dock icon, and clicking a link doesn't pull focus from the browser.
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+    let dir = match std::env::var_os("LINK_RELAY_DATA_DIR") {
+        Some(d) => PathBuf::from(d),
+        None => app.path().app_data_dir()?,
+    };
+    let engine = Engine::new(&dir, &computer_name(), DEFAULT_PORT, Box::new(DefaultAppOpener))?;
+    app.manage(engine.clone());
+
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let mut got_link = receive_args(app, std::env::args().skip(1), &cwd);
+    let early: Vec<String> = std::mem::take(&mut *app.state::<Early>().links.lock().unwrap());
+    for link in early {
+        receive(app, &link);
+        got_link = true;
+    }
+
+    #[cfg(target_os = "linux")]
+    if engine.role() == Role::Sender {
+        defaults::refresh();
+    }
+
+    build_tray(app)?;
+
+    let runner = engine.clone();
+    tauri::async_runtime::spawn(async move { runner.start() });
+    tauri::async_runtime::spawn(forward_changes(app.clone(), engine.clone()));
+
+    let hidden = std::env::args().any(|a| a == HIDDEN);
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // On macOS the link that started us arrives a moment after launch.
+        if cfg!(target_os = "macos") {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            got_link |= engine.snapshot().items.iter().any(|i| {
+                i.created_at + 5000 > linkrelay_core::store::now_ms()
+            });
+        }
+        let ready = !engine.snapshot().peers.is_empty();
+        if !ready || !(hidden || got_link) {
+            show_window(&handle);
+        }
+    });
+    Ok(())
+}
+
+/// Returns whether there was anything to receive.
+fn receive_args(app: &AppHandle, args: impl Iterator<Item = String>, cwd: &Path) -> bool {
+    let mut any = false;
+    for arg in args {
+        let is_url = arg.contains("://") || arg.to_ascii_lowercase().starts_with("magnet:");
+        if looks_like_link(&arg) {
+            any = true;
+            if is_url {
+                receive(app, &arg);
+            } else {
+                receive(app, &cwd.join(arg).to_string_lossy());
+            }
+        }
+    }
+    any
+}
+
+fn receive(app: &AppHandle, link: &str) {
+    let Some(engine) = app.try_state::<Arc<Engine>>() else {
+        app.state::<Early>().links.lock().unwrap().push(link.to_string());
+        return;
+    };
+    if let Err(e) = engine.handle_os_argument(link) {
+        log::warn!("{e:#}");
+        // The click would otherwise vanish without a trace.
+        show_window(app);
+        let app = app.clone();
+        let message = format!("{e:#}");
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            let _ = app.emit("notice", message);
+        });
+    }
+}
+
+pub fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let app = app.clone();
+    // Windows deadlocks if a window is created from inside some event handlers.
+    std::thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .title("Link Relay")
+            .inner_size(600.0, 720.0)
+            .min_inner_size(420.0, 460.0)
+            .build();
+        match built {
+            Ok(w) => {
+                let _ = w.set_focus();
+            }
+            Err(e) => log::error!("couldn't open the window: {e}"),
+        }
+    });
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Link Relay", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::with_id("tray")
+        .tooltip("Link Relay")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .on_menu_event(|app, e| match e.id.as_ref() {
+            "open" => show_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                if !cfg!(target_os = "macos") {
+                    show_window(tray.app_handle());
+                }
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// Tells the window and the tray about every change.
+async fn forward_changes(app: AppHandle, engine: Arc<Engine>) {
+    use linkrelay_core::Status;
+    let mut changed = engine.subscribe();
+    loop {
+        let snap = engine.snapshot();
+        if let Some(tray) = app.tray_by_id("tray") {
+            let waiting = snap.items.iter().filter(|i| i.status == Status::Waiting).count();
+            let text = match (snap.role, waiting) {
+                (Role::Sender, n) if n > 0 => format!("Link Relay: {n} waiting to send"),
+                _ => "Link Relay".to_string(),
+            };
+            let _ = tray.set_tooltip(Some(text));
+        }
+        let _ = app.emit("changed", &snap);
+        if changed.changed().await.is_err() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        changed.mark_unchanged();
+    }
+}
+
+fn computer_name() -> String {
+    let from_command = |cmd: &str, args: &[&str]| {
+        let out = std::process::Command::new(cmd).args(args).output().ok()?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !name.is_empty()).then_some(name)
+    };
+    let name = if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok()
+    } else if cfg!(target_os = "macos") {
+        from_command("/usr/sbin/scutil", &["--get", "ComputerName"])
+    } else {
+        std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    };
+    name.unwrap_or_else(|| "My computer".into())
+}

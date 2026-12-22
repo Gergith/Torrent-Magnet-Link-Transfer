@@ -1,0 +1,295 @@
+"use strict";
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+let snap = null;
+let system = { default_magnet: false, default_torrent: false, autostart: false, os: "" };
+let view = "queue";
+let pairingWith = null; // address list being paired with
+let finishInSettings = false;
+
+const STATUS = {
+  sender: { waiting: "Waiting for the other computer", sending: "Sending", received: "Sent, opening", opened: "Opened on the other computer", failed: "Failed" },
+  receiver: { waiting: "Waiting", sending: "Sending", received: "Opening", opened: "Opened", failed: "Failed" },
+};
+
+// Text always goes in as text, never as HTML: names come from the internet.
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "class") node.className = v;
+    else if (k in node) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+let noticeTimer;
+function notice(message) {
+  const box = document.getElementById("notice");
+  box.textContent = String(message);
+  box.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { box.hidden = true; }, 9000);
+}
+
+async function call(command, args) {
+  try {
+    return await invoke(command, args);
+  } catch (e) {
+    notice(e);
+    return undefined;
+  }
+}
+
+function button(label, onclick, cls, extra) {
+  return el("button", { class: cls || "", type: "button", onclick, ...extra }, label);
+}
+
+function render() {
+  if (!snap) return;
+  // Don't rebuild under someone's fingers; keep typed text and focus.
+  const active = document.activeElement;
+  const kept = {};
+  document.querySelectorAll("input[id]").forEach((i) => { kept[i.id] = i.value; });
+  const focus = active && active.id ? [active.id, active.selectionStart, active.selectionEnd] : null;
+
+  const page = snap.role === "unset" ? chooseRole() : view === "settings" ? settings() : queue();
+  document.getElementById("app").replaceChildren(...page.flat().filter(Boolean));
+
+  for (const [id, value] of Object.entries(kept)) {
+    const input = document.getElementById(id);
+    if (input) input.value = value;
+  }
+  if (focus) {
+    const again = document.getElementById(focus[0]);
+    if (again) {
+      again.focus();
+      if (again.setSelectionRange && focus[1] !== null && focus[1] !== undefined) again.setSelectionRange(focus[1], focus[2]);
+    }
+  }
+}
+
+function chooseRole() {
+  const choice = (role, title, text) =>
+    el("button", { class: "choice", type: "button", onclick: () => call("set_role", { role }) }, el("strong", {}, title), el("span", { class: "soft" }, text));
+  return [
+    el("h1", {}, "What should this computer do?"),
+    choice("sender", "Send links", "For the laptop where you browse. Magnet links and .torrent files you click go to your other computer."),
+    choice("receiver", "Receive and open links", "For the computer with your torrent app. Links that arrive open there as if you had clicked them."),
+  ];
+}
+
+function header(title, action) {
+  return el("header", {}, el("h1", {}, title), action);
+}
+
+function peerLine() {
+  const sender = snap.role === "sender";
+  if (!snap.peers.length) return null;
+  return snap.peers.map((p) =>
+    el("div", { class: "state" }, el("span", { class: "dot" + (p.online ? " on" : "") }),
+      p.online ? `Connected to ${p.name}` : sender ? `${p.name} is not reachable. Links will wait here.` : `${p.name} is not connected`));
+}
+
+function queue() {
+  const sender = snap.role === "sender";
+  const paired = snap.peers.length > 0;
+  const done = snap.items.filter((i) => i.status === "opened").map((i) => i.id);
+  return [
+    header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
+    snap.problem && el("section", { class: "problem" }, snap.problem),
+    !paired || snap.pairing_code ? (sender ? pairSender() : pairReceiver()) : null,
+    paired && todo(),
+    paired && el("section", {}, peerLine()),
+    snap.items.length
+      ? el("section", {},
+          el("div", { class: "rows" }, snap.items.map(itemRow)),
+          done.length > 0 && el("div", { class: "form" }, button(`Clear ${done.length} opened`, () => call("delete", { ids: done }))))
+      : el("section", { class: "empty" }, el("p", {}, sender ? "Nothing here yet. Click a magnet link or open a .torrent file." : "Nothing has arrived yet.")),
+    sender && addForm(),
+  ];
+}
+
+function itemRow(i) {
+  const words = STATUS[snap.role][i.status];
+  const retry = i.reopen ? null
+    : i.status === "failed" ? button("Try again", () => call("retry", { id: i.id }), "link")
+    : i.status === "opened" ? button("Open again", () => call("retry", { id: i.id }), "link") : null;
+  return el("div", { class: "row" },
+    el("div", { class: "grow" },
+      el("div", { class: "name" }, i.name),
+      el("div", { class: "status " + i.status }, i.error ? `${words}: ${i.error}` : words),
+      el("div", { class: "soft status" }, `${i.kind === "magnet" ? "Magnet link" : "Torrent file"}, ${new Date(i.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`),
+      i.saved_to && el("div", { class: "soft path" }, `Saved to ${i.saved_to}`)),
+    retry,
+    button("Remove", () => call("delete", { ids: [i.id] }), "link", { "aria-label": `Remove ${i.name}` }));
+}
+
+function addForm() {
+  return el("section", {},
+    el("h2", {}, "Add by hand"),
+    el("p", { class: "soft" }, "Paste a magnet link, or drop .torrent files on this window."),
+    el("form", { class: "form", onsubmit: async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("paste");
+      if (input.value.trim() && (await call("add_text", { text: input.value })) !== undefined) input.value = "";
+    } },
+      el("input", { id: "paste", type: "text", placeholder: "magnet:?xt=…", "aria-label": "Magnet link", autocomplete: "off", spellcheck: false }),
+      el("button", { class: "main", type: "submit" }, "Add")),
+    el("div", { class: "form" }, button("Choose .torrent files", () => call("pick_torrents"))));
+}
+
+// Remaining setup, shown only while something is missing.
+function todo() {
+  const sender = snap.role === "sender";
+  const steps = [];
+  const isDefault = system.default_magnet && system.default_torrent;
+  if (sender && !isDefault) {
+    steps.push(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("h2", {}, "Send links when you click them"),
+        el("div", { class: "soft" }, finishInSettings
+          ? "In the settings window that opened, choose Link Relay for magnet and .torrent. Come back here when it's done."
+          : "Make Link Relay the default app for magnet links and .torrent files on this computer.")),
+      button("Make default", makeDefault, "main")));
+  }
+  if (!sender && !snap.open_with && (system.default_magnet || system.default_torrent)) {
+    steps.push(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("h2", {}, "Choose your torrent app"),
+        el("div", { class: "soft" }, "Link Relay is the default for these links here, so it needs to know where to pass them.")),
+      button("Choose app", () => call("pick_app"), "main")));
+  }
+  if (!system.autostart) {
+    steps.push(el("div", { class: "row" },
+      el("div", { class: "grow" }, el("h2", {}, "Start when you log in"),
+        el("div", { class: "soft" }, sender ? "Waiting links are sent without opening the app first." : "Links can only arrive while Link Relay is running.")),
+      button("Turn on", () => setAutostart(true), "main")));
+  }
+  return steps.length ? el("section", {}, steps) : null;
+}
+
+function pairReceiver() {
+  if (snap.pairing_code) {
+    const c = snap.pairing_code;
+    return el("section", {},
+      el("h2", {}, "Type this code on the sending computer"),
+      el("div", { class: "code-shown" }, `${c.slice(0, 3)} ${c.slice(3)}`),
+      el("p", { class: "soft" }, `This computer is called ${snap.name}. The code works once and for 10 minutes.${snap.port ? ` If it isn't found automatically, use this computer's IP address with port ${snap.port}.` : ""}`),
+      button("Cancel", () => call("close_pairing")));
+  }
+  return el("section", {},
+    el("h2", {}, "Connect your other computer"),
+    el("p", { class: "soft" }, "Install Link Relay there too, choose Send links, then type the code shown here. You only do this once."),
+    button("Show code", () => call("open_pairing"), "main"));
+}
+
+function pairSender() {
+  const codeForm = (id, addrs) => el("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault();
+    const go = e.target.querySelector("button");
+    go.disabled = true;
+    const target = addrs || [document.getElementById("address").value];
+    const ok = (await call("pair", { addrs: target, code: document.getElementById(id).value })) !== undefined;
+    go.disabled = false;
+    if (ok) { pairingWith = null; refreshSystem(); }
+  } },
+    !addrs && el("input", { id: "address", type: "text", placeholder: "IP address", "aria-label": "IP address", autocomplete: "off" }),
+    el("input", { id, class: "code", type: "text", inputMode: "numeric", placeholder: "Code", "aria-label": "Pairing code", autocomplete: "off", maxLength: 7 }),
+    el("button", { class: "main", type: "submit" }, "Pair"));
+
+  return el("section", {},
+    el("h2", {}, "Connect to the receiving computer"),
+    el("p", { class: "soft" }, "Open Link Relay on it, choose Receive, and press Show code."),
+    el("div", { class: "rows" },
+      snap.found.map((f) => el("div", {},
+        el("div", { class: "row" }, el("div", { class: "grow name" }, f.name),
+          pairingWith !== f.id && button("Pair", () => { pairingWith = f.id; render(); document.getElementById("code").focus(); }, "main")),
+        pairingWith === f.id && codeForm("code", f.addrs))),
+      !snap.found.length && el("div", { class: "soft" }, "Looking on your home network…"),
+      pairingWith === "manual"
+        ? el("div", {}, codeForm("manual-code", null))
+        : el("div", {}, button("Enter an IP address instead", () => { pairingWith = "manual"; render(); document.getElementById("address").focus(); }, "link"))));
+}
+
+function settings() {
+  const sender = snap.role === "sender";
+  const setting = (title, text, ...actions) => el("div", { class: "row" },
+    el("div", { class: "grow" }, el("h2", {}, title), el("div", { class: "soft path" }, text)), ...actions);
+  const isDefault = system.default_magnet && system.default_torrent;
+  return [
+    header("Settings", button("Done", () => { view = "queue"; render(); })),
+    el("section", {},
+      el("h2", {}, "This computer's name"),
+      el("form", { class: "form", onsubmit: (e) => { e.preventDefault(); call("set_name", { name: document.getElementById("name").value }); } },
+        el("input", { id: "name", type: "text", value: snap.name, maxLength: 60, "aria-label": "This computer's name" }),
+        el("button", { type: "submit" }, "Save"))),
+    el("section", {},
+      sender && setting("Default app for magnet links and .torrent files", isDefault ? "Link Relay is the default here." : `Magnet links: ${system.default_magnet ? "yes" : "no"}. Torrent files: ${system.default_torrent ? "yes" : "no"}.`,
+        !isDefault && button("Make default", makeDefault)),
+      !sender && setting("Open links with", snap.open_with ? snap.open_with.path : "This computer's default torrent app",
+        snap.open_with && button("Use default", () => call("clear_app")), button("Choose app", () => call("pick_app"))),
+      !sender && snap.open_with && system.os !== "macos" && appOptions(),
+      !sender && setting("Save .torrent files to", snap.save_folder || "Not saved. Files are only passed to your torrent app.",
+        snap.save_folder && button("Don't save", () => call("clear_folder")), button("Choose folder", () => call("pick_folder"))),
+      setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart)))),
+    el("section", {},
+      el("h2", {}, sender ? "Receiving computer" : "Sending computers"),
+      snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
+      snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Remove", () => call("unpair", { key: p.key }), "link"))),
+      !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
+    el("section", {}, setting("What this computer does", sender ? "Sends links" : "Receives and opens links",
+      button(sender ? "Switch to receiving" : "Switch to sending", async () => {
+        await call("set_role", { role: sender ? "receiver" : "sender" });
+        view = "queue";
+        refreshSystem();
+      })), el("div", { class: "soft" }, "Switching removes the pairing.")),
+  ];
+}
+
+function appOptions() {
+  const shown = snap.open_with.options.map((o) => (/\s/.test(o) ? `"${o}"` : o)).join(" ");
+  return el("div", { class: "row" }, el("div", { class: "grow" },
+    el("h2", {}, "Extra command line options"),
+    el("div", { class: "soft" }, "Added before the link. For qBittorrent, --skip-dialog=true adds torrents without asking."),
+    el("form", { class: "form", onsubmit: async (e) => {
+      e.preventDefault();
+      if ((await call("set_app_options", { options: document.getElementById("options").value })) !== undefined) notice("Options saved");
+    } },
+      el("input", { id: "options", type: "text", value: shown, "aria-label": "Extra command line options", autocomplete: "off", spellcheck: false }),
+      el("button", { type: "submit" }, "Save"))));
+}
+
+async function makeDefault() {
+  finishInSettings = (await call("make_default")) === true;
+  refreshSystem();
+}
+
+async function setAutostart(on) {
+  await call("set_autostart", { on });
+  refreshSystem();
+}
+
+async function refreshSystem() {
+  const now = await call("system_status");
+  if (now) { system = now; render(); }
+}
+
+async function start() {
+  await listen("changed", (e) => { snap = e.payload; render(); });
+  await listen("notice", (e) => notice(e.payload));
+  await listen("tauri://drag-enter", () => document.body.classList.add("dropping"));
+  await listen("tauri://drag-leave", () => document.body.classList.remove("dropping"));
+  await listen("tauri://drag-drop", (e) => {
+    document.body.classList.remove("dropping");
+    const paths = e.payload.paths.filter((p) => p.toLowerCase().endsWith(".torrent"));
+    if (snap && snap.role === "sender" && paths.length) call("add_files", { paths });
+  });
+  snap = await invoke("snapshot");
+  render();
+  refreshSystem();
+  // Defaults can change in the system settings while we're in the background.
+  window.addEventListener("focus", refreshSystem);
+}
+start().catch(notice);
