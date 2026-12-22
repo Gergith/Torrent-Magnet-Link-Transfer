@@ -80,7 +80,8 @@ jobs:
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/link-relay" -verify_arch x86_64 arm64
           plutil -p "$app/Contents/Info.plist"
-          cp -R "$app" /Applications/
+          # Moved, not copied: with two copies, macOS may start the other one.
+          mv "$app" /Applications/
           app="/Applications/Link Relay.app"
           queue="$HOME/Library/Application Support/app.linkrelay.desktop/queue.json"
           printf 'd4:infod4:name10:smoke-fileee' > "$RUNNER_TEMP/smoke.torrent"
@@ -89,7 +90,8 @@ jobs:
           sleep 8
           open -a "$app" "$RUNNER_TEMP/smoke.torrent"
           sleep 4
-          pgrep -x link-relay
+          ps -axo pid,args | grep '[l]ink-relay'
+          cat "$queue"
           grep 'dn=Smoke' "$queue"
           grep 'smoke-file' "$queue"
           pkill -x link-relay
