@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Link Relay sends links to your other computer over your home network.</string>
+  <string>Link Relay sends links between the client and the server over your home network.</string>
   <key>NSBonjourServices</key>
   <array><string>_linkrelay._tcp</string></array>
   <key>CFBundleURLTypes</key>

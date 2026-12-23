@@ -11,7 +11,7 @@ let update = { current: "", available: null, supported: false };
 let updating = false;
 
 const STATUS = {
-  sender: { waiting: "Waiting for the other computer", sending: "Sending", received: "Sent, opening", opened: "Opened on the other computer", failed: "Failed" },
+  sender: { waiting: "Waiting for the server", sending: "Sending", received: "Sent, opening", opened: "Opened on the server", failed: "Failed" },
   receiver: { waiting: "Waiting", sending: "Sending", received: "Opening", opened: "Opened", failed: "Failed" },
 };
 
@@ -80,8 +80,8 @@ function chooseRole() {
       roleImage(role), el("span", {}, el("strong", {}, title), el("span", { class: "soft" }, text)));
   return [
     el("h1", {}, "What should this computer do?"),
-    choice("sender", "Send links (client)", "For the laptop where you browse. Magnet links and .torrent files you click go to your other computer."),
-    choice("receiver", "Receive and open links (server)", "For the computer with your torrent app. Links that arrive open there as if you had clicked them."),
+    choice("sender", "Client", "For the computer you browse on. Magnet links and .torrent files you click there go to the server."),
+    choice("receiver", "Server", "For the computer with your torrent app. Links from the client open there as if you had clicked them."),
   ];
 }
 
@@ -115,7 +115,7 @@ function queue() {
   const done = snap.items.filter((i) => i.status === "opened").map((i) => i.id);
   return [
     logo(),
-    el("div", { class: "mode" }, el("strong", {}, sender ? "Client" : "Server"), sender ? "Sends links to your other computer" : "Opens links from your other computer"),
+    el("div", { class: "mode" }, el("strong", {}, sender ? "Client" : "Server"), sender ? "Sends links to the server" : "Opens links from the client"),
     header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
     updateBanner(),
     snap.problem && el("section", { class: "problem" }, snap.problem),
@@ -216,18 +216,18 @@ function pairReceiver() {
   if (snap.pairing_code) {
     const c = snap.pairing_code;
     return el("section", {},
-      el("h2", {}, "Type this code on the sending computer"),
+      el("h2", {}, "Type this code on the client"),
       el("div", { class: "code-shown" }, `${c.slice(0, 3)} ${c.slice(3)}`),
-      el("p", { class: "soft" }, `This computer is called ${snap.name}. The code works once and for 10 minutes.`),
+      el("p", { class: "soft" }, `This server is called ${snap.name}. The code works once and for 10 minutes.`),
       snap.addresses.length > 0 && el("div", { class: "address" },
         el("div", {}, "IP address: ", el("strong", {}, snap.addresses[0])),
-        el("div", { class: "soft" }, "Type it on the sending computer if this one isn't in its list."
+        el("div", { class: "soft" }, "Type it on the client if this server isn't in its list."
           + (snap.addresses.length > 1 ? ` If it doesn't work, try ${snap.addresses.slice(1).join(" or ")}.` : ""))),
       button("Cancel", () => call("close_pairing")));
   }
   return el("section", {},
-    el("h2", {}, "Connect your other computer"),
-    el("p", { class: "soft" }, "Install Link Relay there too, choose Send links, then type the code shown here. You only do this once."),
+    el("h2", {}, "Connect the client"),
+    el("p", { class: "soft" }, "Install Link Relay there too, choose Client, then type the code shown here. You only do this once."),
     button("Show code", () => call("open_pairing"), "main"));
 }
 
@@ -246,8 +246,8 @@ function pairSender() {
     el("button", { class: "main", type: "submit" }, "Pair"));
 
   return el("section", {},
-    el("h2", {}, "Connect to the receiving computer"),
-    el("p", { class: "soft" }, "Open Link Relay on it, choose Receive, and press Show code."),
+    el("h2", {}, "Connect to the server"),
+    el("p", { class: "soft" }, "Open Link Relay on it, choose Server, and press Show code."),
     el("div", { class: "rows" },
       snap.found.map((f) => el("div", {},
         el("div", { class: "row" }, el("div", { class: "grow name" }, f.name),
@@ -282,13 +282,13 @@ function settings() {
         snap.save_folder && button("Don't save", () => call("clear_folder")), button("Choose folder", () => call("pick_folder"))),
       setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart)))),
     el("section", {},
-      el("h2", {}, sender ? "Receiving computer" : "Sending computers"),
+      el("h2", {}, sender ? "Server" : "Clients"),
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
       snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Forget", () => call("unpair", { key: p.key }), "link", { "aria-label": `Forget ${p.name}` }))),
-      !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
+      !sender && el("div", { class: "form" }, button("Pair another client", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
     el("section", {}, el("div", { class: "row" }, roleImage(snap.role),
       el("div", { class: "grow" }, el("h2", {}, sender ? "This computer is the client" : "This computer is the server"),
-        el("div", { class: "soft" }, `${sender ? "It sends links to your other computer." : "It opens links from your other computer."} If you switch, it remembers the pairing and list for when you switch back.`)),
+        el("div", { class: "soft" }, `${sender ? "It sends links to the server." : "It opens links from the client."} If you switch, it remembers the pairing and list for when you switch back.`)),
       button(sender ? "Switch to server" : "Switch to client", async () => {
         await call("set_role", { role: sender ? "receiver" : "sender" });
         view = "queue";

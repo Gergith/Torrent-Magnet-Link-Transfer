@@ -5,7 +5,7 @@ services:
     image: ghcr.io/gergith/link-relay-server:latest
     container_name: link-relay
     restart: unless-stopped
-    # Lets the sending computer find this one by itself.
+    # Lets the client find this server by itself.
     network_mode: host
     environment:
       LINK_RELAY_NAME: Home server

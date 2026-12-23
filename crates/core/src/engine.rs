@@ -355,7 +355,7 @@ impl Engine {
     pub fn open_pairing(&self) -> Result<String> {
         let code = format!("{:06}", rand::thread_rng().gen_range(0..1_000_000));
         let mut st = self.state();
-        ensure!(st.store.config.role == Role::Receiver, "This computer isn't set to receive");
+        ensure!(st.store.config.role == Role::Receiver, "This computer isn't the server");
         st.pairing = Some(PairingCode {
             code: code.clone(),
             expires: Instant::now() + CODE_LIFETIME,
@@ -373,7 +373,7 @@ impl Engine {
 
     /// Sender: pair with the receiver at one of `addrs` using its code.
     pub async fn pair(self: &Arc<Self>, addrs: &[String], code: &str) -> Result<()> {
-        ensure!(self.role() == Role::Sender, "This computer isn't set to send");
+        ensure!(self.role() == Role::Sender, "This computer isn't the client");
         let code: String = code.chars().filter(char::is_ascii_digit).collect();
         ensure!(code.len() == 6, "The code has 6 digits");
         let (private, name) = self.identity();
@@ -392,7 +392,7 @@ impl Engine {
             };
             let peer = timeout(Duration::from_secs(15), pair_as_sender(stream, &private, &name, &code))
                 .await
-                .map_err(|_| anyhow!("The other computer stopped answering"))??;
+                .map_err(|_| anyhow!("The server stopped answering"))??;
             {
                 let mut st = self.state();
                 // A sender has one receiver. Things it hasn't confirmed go to the new one.
@@ -424,7 +424,7 @@ impl Engine {
             }
         };
         let Some(code) = code else {
-            let reason = "Show a new pairing code on the receiving computer, then try again.".to_string();
+            let reason = "Show a new pairing code on the server, then try again.".to_string();
             conn.writer.send(&Msg::Reject { reason }).await?;
             bail!("No pairing code is active");
         };
@@ -615,7 +615,7 @@ impl Engine {
         let Msg::Hello { protocol, name, pairing } = recv(&mut conn).await? else { bail!("Unexpected message") };
         let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
         if protocol != PROTOCOL {
-            let reason = "The two computers run different versions of Link Relay. Update both.".to_string();
+            let reason = "The client and the server run different versions of Link Relay. Update both.".to_string();
             conn.writer.send(&Msg::Reject { reason }).await?;
             bail!("protocol version {protocol}");
         }
@@ -637,7 +637,7 @@ impl Engine {
             }
         };
         if !known {
-            let reason = "The receiving computer no longer knows this one. Pair them again.".to_string();
+            let reason = "The server no longer knows this client. Pair them again.".to_string();
             conn.writer.send(&Msg::Reject { reason }).await?;
             bail!("not paired");
         }
@@ -883,7 +883,7 @@ impl Engine {
                     })?;
                     None
                 } else {
-                    Some(failed(id, "It's no longer on the receiving computer.".into()))
+                    Some(failed(id, "It's no longer on the server.".into()))
                 }
             }
             (Role::Sender, Msg::Status { id, status, error }) => {
@@ -997,7 +997,7 @@ async fn pair_as_sender(stream: TcpStream, private: &[u8], name: &str, code: &st
     let key = spake_a.finish(&B64.decode(spake)?).map_err(|e| anyhow!("Pairing failed: {e:?}"))?;
     proof(&key, "receiver", &conn)
         .verify_slice(&B64.decode(confirm)?)
-        .map_err(|_| anyhow!("That code doesn't match. Check the receiving computer and try again."))?;
+        .map_err(|_| anyhow!("That code doesn't match. Check the server and try again."))?;
     let confirm = B64.encode(proof(&key, "sender", &conn).finalize().into_bytes());
     conn.writer.send(&Msg::PairConfirm { confirm }).await?;
     match conn.reader.recv().await? {

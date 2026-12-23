@@ -19,18 +19,18 @@ const links = (last) => [
   item("torrent", "debian-13-amd64-netinst.iso", "opened", at(9, 38)),
   item("magnet", "ubuntu-26.04-desktop-amd64.iso", "opened", at(9, 15)),
 ];
-const laptop = { ...base, role: "sender", name: "Laptop", peers: [{ key: "k", name: "Living room PC", online: true }] };
-const pc = { ...base, role: "receiver", name: "Living room PC", peers: [{ key: "k", name: "Laptop", online: true }] };
+const client = { ...base, role: "sender", name: "Office PC", peers: [{ key: "k", name: "Media server", online: true }] };
+const server = { ...base, role: "receiver", name: "Media server", peers: [{ key: "k", name: "Office PC", online: true }] };
 
 const pictures = {
-  "both-computers": [
-    { title: "Your laptop", snap: { ...laptop, items: links("received") } },
-    { title: "Your other computer", snap: { ...pc, items: links("received") } },
+  "client-and-server": [
+    { title: "Client", snap: { ...client, items: links("received") } },
+    { title: "Server", snap: { ...server, items: links("received") } },
   ],
   pairing: [
-    { title: "Your laptop", type: "482 913",
-      snap: { ...laptop, peers: [], found: [{ id: "f", name: "Living room PC", addrs: ["192.168.1.20:47126"] }] } },
-    { title: "Your other computer", snap: { ...pc, peers: [], pairing_code: "482913", addresses: ["192.168.1.20"] } },
+    { title: "Client", type: "482 913",
+      snap: { ...client, peers: [], found: [{ id: "f", name: "Media server", addrs: ["192.168.1.20:47126"] }] } },
+    { title: "Server", snap: { ...server, peers: [], pairing_code: "482913", addresses: ["192.168.1.20"] } },
   ],
 };
 

@@ -44,7 +44,7 @@ pub async fn run(data: &Path, args: RunArgs) -> Result<()> {
     engine.start();
     log::info!("Link Relay {} is receiving, {handing_over}", env!("CARGO_PKG_VERSION"));
     if engine.snapshot().peers.is_empty() {
-        log::info!("No computer is paired yet. Run `link-relay-server pair` to show a code.");
+        log::info!("No client is paired yet. Run `link-relay-server pair` to show a code.");
     }
 
     let server = Arc::new(Server { engine, handing_over, watch_folder: args.watch_folder });

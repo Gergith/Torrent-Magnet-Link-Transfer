@@ -134,7 +134,7 @@ async fn watch_folder_and_the_commands() {
     server.run(&["remove", "--opened"]);
     assert!(server.run(&["list"]).contains("Nothing has arrived"));
     server.run(&["unpair", "Laptop"]);
-    assert!(server.run(&["status"]).contains("No computer is paired"));
+    assert!(server.run(&["status"]).contains("No client is paired"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

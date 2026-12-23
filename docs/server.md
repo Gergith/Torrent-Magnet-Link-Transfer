@@ -1,6 +1,6 @@
-# Link Relay on a server
+# Link Relay on a headless server
 
-`link-relay-server` is the receiving half without a window. It runs on Linux, in Docker, and on a NAS that can run Docker, for both Intel/AMD and ARM. Your laptop uses the normal app.
+`link-relay-server` is the server without a window. It runs on Linux, in Docker, and on a NAS that can run Docker, for both Intel/AMD and ARM. The client uses the normal app.
 
 ## Docker
 
@@ -8,11 +8,11 @@
 2. Set `PUID` and `PGID` to the user qBittorrent runs as, so that it can delete the files it has read.
 3. Run `docker compose up -d`.
 4. In qBittorrent's web page, open Tools > Options > Downloads, and add `/watch` under *Automatically add torrents from*. Choose *Default save location* next to it.
-5. Run `docker exec link-relay link-relay-server pair`, then type the code on your laptop.
+5. Run `docker exec link-relay link-relay-server pair`, then type the code on the client.
 
 Link Relay leaves each link in the `watch` folder, and qBittorrent picks it up within a few seconds. Any torrent app that reads `.torrent` and `.magnet` files from a folder works.
 
-The setup uses Docker's host network so that your laptop can find the server by itself. Without it, publish port 47126, and on the laptop choose *Enter an IP address instead* and type the server's address. The address shown with the code is then Docker's own, so don't use that one.
+The setup uses Docker's host network so that the client can find the server by itself. Without it, publish port 47126, and on the client choose *Enter an IP address instead* and type the server's address. The address shown with the code is then Docker's own, so don't use that one.
 
 ## Linux
 
@@ -33,12 +33,12 @@ The service hands links to `qbittorrent-nox`, which passes them to the copy that
 
 | Command | What it does |
 | --- | --- |
-| `pair` | Shows a code to type on the sending computer |
-| `status` | Shows what the server is doing and which computers are paired |
+| `pair` | Shows a code to type on the client |
+| `status` | Shows what the server is doing and which clients are paired |
 | `list` | Shows the links that have arrived |
 | `retry 2` | Opens number 2 in the list again |
-| `remove 2` or `remove --opened` | Removes links from the list on both computers |
-| `unpair "My laptop"` | Forgets a computer |
+| `remove 2` or `remove --opened` | Removes links from the list on the client too |
+| `unpair "Office PC"` | Forgets a client |
 
 `link-relay-server run --help` lists the settings, each of which can also be an environment variable.
 

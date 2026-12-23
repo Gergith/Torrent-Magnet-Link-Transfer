@@ -1,4 +1,4 @@
-//! Link Relay's receiver for computers without a desktop. `run` does the work
+//! Link Relay's server for computers without a desktop. `run` does the work
 //! in the background; the other commands talk to it.
 
 #[cfg(unix)]
@@ -12,7 +12,7 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about = "Receives magnet links and .torrent files from Link Relay on another computer")]
+#[command(version, about = "Receives magnet links and .torrent files from a Link Relay client")]
 struct Cli {
     /// Where the pairing and the list are kept
     #[arg(long, env = "LINK_RELAY_DATA", global = true, default_value_os_t = default_data())]
@@ -25,13 +25,13 @@ struct Cli {
 enum Command {
     /// Receive links until stopped
     Run(RunArgs),
-    /// Show a code to type on the sending computer
+    /// Show a code to type on the client
     Pair,
     /// Show what this server is doing
     Status,
     /// Show the links that have arrived
     List,
-    /// Remove links from the list, on both computers
+    /// Remove links from the list, on the client too
     Remove {
         /// Numbers from `list`
         #[arg(required_unless_present = "opened")]
@@ -45,7 +45,7 @@ enum Command {
         /// Number from `list`
         number: usize,
     },
-    /// Forget a sending computer
+    /// Forget a client
     Unpair {
         /// Its name, as shown by `status`
         name: String,
@@ -60,7 +60,7 @@ struct RunArgs {
     /// Run this program with each link, such as "qbittorrent-nox"
     #[arg(long, env = "LINK_RELAY_COMMAND", required_unless_present = "watch_folder")]
     command: Option<String>,
-    /// Name shown on the sending computer
+    /// Name shown on the client
     #[arg(long, env = "LINK_RELAY_NAME")]
     name: Option<String>,
     /// Also keep a copy of each .torrent file here

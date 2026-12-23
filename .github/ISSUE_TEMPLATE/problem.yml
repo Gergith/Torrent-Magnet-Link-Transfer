@@ -15,7 +15,7 @@ body:
       required: true
   - type: input
     attributes:
-      label: The two computers
-      placeholder: Laptop with macOS 15, PC with Windows 11 and qBittorrent
+      label: The client and the server
+      placeholder: Client on macOS 15, server on Windows 11 with qBittorrent
     validations:
       required: true

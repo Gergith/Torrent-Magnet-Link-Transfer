@@ -1,6 +1,6 @@
 //! Making Link Relay the app that opens magnet links and .torrent files.
 //!
-//! This happens only when the user asks for it on the sending computer, never
+//! This happens only when the user asks for it on the client, never
 //! at install time, so installing the receiver can't take links away from the
 //! real torrent app.
 

@@ -2,11 +2,13 @@
 
 ## How it works
 
+In the code, the client is the `Sender` role and the server is the `Receiver` role.
+
 - `crates/core` has everything except the window: pairing, discovery, transfer, the queue and opening links. It has no GUI dependency.
-- `crates/server` is the version without a window, and `packaging/server` its Docker and systemd files.
+- `crates/server` is the headless server, and `packaging/server` its Docker and systemd files.
 - `src-tauri` is the desktop app (Tauri 2). `ui` is its window, in plain HTML and JavaScript.
 
-The receiver announces itself with mDNS and listens on TCP port 47126. Connections are encrypted (Noise XX) and only paired computers are accepted. Pairing uses the 6-digit code through SPAKE2, so the code can't be worked out by listening in, and five wrong tries cancel it.
+The server announces itself with mDNS and listens on TCP port 47126. Connections are encrypted (Noise XX) and only paired computers are accepted. Pairing uses the 6-digit code through SPAKE2, so the code can't be worked out by listening in, and five wrong tries cancel it.
 
 Both ends check that each item really is a magnet link or a torrent file. Links are passed to programs as a single argument, never through a shell.
 

@@ -4,38 +4,45 @@
 
 # Link Relay
 
-**Click a torrent link on your laptop. It opens on your other computer.**
+**Click a torrent link on one computer. It opens on another.**
 
-[Download](../../releases/latest) · [Set up](#set-up) · [Run it on a server](docs/server.md) · [Report a problem](../../issues)
+[Download](../../releases/latest) · [Set up](#set-up) · [Headless server](docs/server.md) · [Report a problem](../../issues)
 
 </div>
 
-Do your torrents run on a different computer from the one you browse on? Link Relay takes the magnet links and .torrent files you click, and opens them in the torrent app on that other computer, over your home network.
+Do your torrents run on a different computer from the one you browse on? Do you want to line up torrents while you're out, and have them start on your server when you get home?
+
+Link Relay connects two computers on your home network:
+
+- The **client** is the computer you browse on. Click a magnet link or open a .torrent file there, and Link Relay sends it to the server.
+- The **server** is the computer that runs your torrent app. Links open there as if you had clicked them on it.
+
+Away from home, the client keeps your links in a queue. Nothing reaches the server or starts downloading until the client is back on your home network. Then the whole queue is sent by itself.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/both-computers-dark.png">
-  <img src="docs/images/both-computers-light.png" alt="Two Link Relay windows. The laptop lists the links it sent, and the other computer lists the same links as opened.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/client-and-server-dark.png">
+  <img src="docs/images/client-and-server-light.png" alt="Two Link Relay windows. The client lists the links it sent, and the server lists the same links as they open.">
 </picture>
 
-- **Click as usual.** Link Relay becomes the default app for magnet links and .torrent files on your laptop.
-- **Works with your torrent app.** Links open in whatever the other computer already uses, such as qBittorrent.
-- **Away from home? Links wait.** They're sent when both computers are on your home network again.
+- **Click as usual.** Link Relay becomes the default app for magnet links and .torrent files on the client.
+- **Works with your torrent app.** Links open in whatever the server already uses, such as qBittorrent.
+- **Queue links anywhere.** They wait on the client and are sent when it's back on your home network.
 - **One list on both computers.** See what arrived, open something again, or remove it from both.
-- **Private.** Links go straight from one computer to the other, encrypted. There is no account and no cloud service.
-- **Windows, macOS and Linux**, in any combination, and [servers without a screen](docs/server.md).
+- **Private.** Links go straight from the client to the server, encrypted. There is no account and no cloud service.
+- **Windows, macOS and Linux**, in any combination, and [headless servers](docs/server.md).
 
 Link Relay only passes links on. It doesn't download torrents itself.
 
 ## Download
 
-Get the newest version from **[Releases](../../releases/latest)**, for both computers:
+Get the newest version from **[Releases](../../releases/latest)**, for both the client and the server:
 
 | System | File to choose |
 | --- | --- |
 | Windows | `link-relay-…-windows-setup.exe` |
 | macOS (Apple silicon and Intel) | `link-relay-…-mac.dmg` |
 | Linux | `link-relay-…-linux.AppImage`, or `.deb` for Debian and Ubuntu |
-| Server or NAS | See [Run it on a server](docs/server.md) |
+| Headless server, Docker or NAS | See [Run it on a headless server](docs/server.md) |
 
 ### The first time you open it
 
@@ -48,38 +55,41 @@ After that, Link Relay tells you about new versions and installs one when you pr
 
 ## Set up
 
-1. **On the computer with your torrent app**, choose *Receive and open links*, then press *Show code*.
-2. **On your laptop**, choose *Send links*, pick the other computer and type the code.
-3. **On your laptop**, press *Make default*. Windows may open its settings so that you can choose Link Relay there.
+1. **On the server**, choose *Server*, then press *Show code*.
+2. **On the client**, choose *Client*, pick the server and type the code.
+3. **On the client**, press *Make default*. Windows may open its settings so that you can choose Link Relay there.
 4. **On both**, turn on *Start when you log in*.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pairing-dark.png">
-  <img src="docs/images/pairing-light.png" alt="Pairing. The other computer shows a 6-digit code and its IP address, and the code is typed on the laptop.">
+  <img src="docs/images/pairing-light.png" alt="Pairing. The server shows a 6-digit code and its IP address, and the code is typed on the client.">
 </picture>
 
-Now click a magnet link. Most browsers download a .torrent file first, so open the downloaded file, or set your browser to always open that type.
+Now click a magnet link on the client. Most browsers download a .torrent file first, so open the downloaded file, or set your browser to always open that type.
 
 ## Questions
 
-**The laptop can't find the other computer.**
-Check that both are on the same network, that Link Relay is open on both, and that the other computer's firewall allows it. You can also choose *Enter an IP address instead* and type the address shown under the code.
+**The client can't find the server.**
+Check that both are on the same network, that Link Relay is open on both, and that the server's firewall allows it. On the client you can also choose *Enter an IP address instead* and type the address shown under the code.
 
 **Can torrents be added without a prompt?**
-Yes. Turn the prompt off in your torrent app's options. For qBittorrent on Windows or Linux, you can instead choose the qBittorrent program in Link Relay's settings and add the option `--skip-dialog=true`.
+Yes. Turn the prompt off in your torrent app's options. If the server runs qBittorrent on Windows or Linux, you can instead choose the qBittorrent program in Link Relay's settings and add the option `--skip-dialog=true`.
 
 **Can I keep the .torrent files?**
-Yes. Choose a folder under *Save .torrent files to* in the receiving computer's settings.
+Yes. Choose a folder under *Save .torrent files to* in the server's settings.
 
-**Does it work over the internet?**
-No, only on your home network. Links you click elsewhere wait until you're back.
+**Can I start a download at home while I'm out?**
+No. You can queue links from anywhere, but Link Relay only sends them over your home network, so downloads start after the client is home.
+
+**Can a computer switch between client and server?**
+Yes, in Settings. It remembers its pairing and list for each, until you press *Forget*.
 
 **What happens when I remove a link from the list?**
 It disappears from both lists. The torrent in your torrent app stays, and so does a .torrent file saved to your folder.
 
 ## More
 
-- [Run it on a server, in Docker or on a NAS](docs/server.md)
+- [Run it on a headless server, in Docker or on a NAS](docs/server.md)
 - [How it works, and how to build it](docs/development.md)
 
 Something wrong, or an idea? [Open an issue](../../issues). Link Relay is written with the help of AI and tested on real computers.

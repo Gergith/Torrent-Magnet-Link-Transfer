@@ -49,9 +49,9 @@ pub async fn run(data: &Path, command: Command) -> Result<()> {
         Command::Unpair { name } => {
             let senders = ask(data, &Request::Status).await?.senders;
             let mut matching = senders.iter().filter(|s| s.name == name || s.key == name);
-            let found = matching.next().with_context(|| format!("No paired computer is called {name}"))?;
+            let found = matching.next().with_context(|| format!("No paired client is called {name}"))?;
             if matching.next().is_some() {
-                bail!("Several computers are called {name}. Rename one in its Link Relay settings first.");
+                bail!("Several clients are called {name}. Rename one in its Link Relay settings first.");
             }
             ask(data, &Request::Unpair(found.key.clone())).await?;
             println!("Removed {name}.");
@@ -64,11 +64,11 @@ async fn pair(data: &Path) -> Result<()> {
     let start = ask(data, &Request::OpenPairing).await?;
     let code = start.pairing_code.context("No code was given")?;
     println!("Code:       {} {}", &code[..3], &code[3..]);
-    println!("Computer:   {}", printable(&start.name));
+    println!("Server:     {}", printable(&start.name));
     if !start.addresses.is_empty() {
         println!("IP address: {}", start.addresses.join(" or "));
     }
-    println!("\nOn the other computer, open Link Relay, choose this one and type the code.");
+    println!("\nOn the client, open Link Relay, choose this server and type the code.");
     println!("Waiting for it. Press Ctrl+C to cancel.");
     loop {
         tokio::select! {
@@ -101,7 +101,7 @@ fn print_status(s: &Status) {
         println!("Problem: {p}");
     }
     if s.senders.is_empty() {
-        println!("No computer is paired. Run `link-relay-server pair`.");
+        println!("No client is paired. Run `link-relay-server pair`.");
     }
     for p in &s.senders {
         println!("{}: {}", printable(&p.name), if p.online { "connected" } else { "not connected" });
