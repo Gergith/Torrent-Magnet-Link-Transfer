@@ -6,6 +6,7 @@ let snap = null;
 let system = { default_magnet: false, default_torrent: false, autostart: false, os: "" };
 let view = "queue";
 let pairingWith = null; // address list being paired with
+let pairingNow = false;
 let finishInSettings = false;
 let update = { current: "", available: null, supported: false };
 let updating = false;
@@ -232,18 +233,27 @@ function pairReceiver() {
 }
 
 function pairSender() {
-  const codeForm = (id, addrs) => el("form", { class: "form", onsubmit: async (e) => {
-    e.preventDefault();
-    const go = e.target.querySelector("button");
-    go.disabled = true;
+  const pair = async (id, addrs) => {
+    if (pairingNow) return;
+    pairingNow = true;
     const target = addrs || [document.getElementById("address").value];
-    const ok = (await call("pair", { addrs: target, code: document.getElementById(id).value })) !== undefined;
-    go.disabled = false;
-    if (ok) { pairingWith = null; refreshSystem(); }
-  } },
-    !addrs && el("input", { id: "address", type: "text", placeholder: "IP address", "aria-label": "IP address", autocomplete: "off" }),
-    el("input", { id, class: "code", type: "text", inputMode: "numeric", placeholder: "Code", "aria-label": "Pairing code", autocomplete: "off", maxLength: 7 }),
-    el("button", { class: "main", type: "submit" }, "Pair"));
+    const code = document.getElementById(id).value;
+    render();
+    if ((await call("pair", { addrs: target, code })) !== undefined) { pairingWith = null; refreshSystem(); }
+    pairingNow = false;
+    render();
+  };
+  // Pairs by itself once everything is filled in. While an address is still
+  // being typed its start can look complete, so that waits until it's left.
+  const pairIfReady = (id, addrs) => {
+    const code = document.getElementById(id).value.replace(/\D/g, "");
+    const ready = addrs || /^\s*\d{1,3}(\.\d{1,3}){3}(:\d+)?\s*$/.test(document.getElementById("address").value);
+    if (code.length === 6 && ready) pair(id, addrs);
+  };
+  const codeForm = (id, addrs) => el("form", { class: "form", onsubmit: (e) => { e.preventDefault(); pair(id, addrs); } },
+    !addrs && el("input", { id: "address", type: "text", onchange: () => pairIfReady(id, addrs), placeholder: "IP address", "aria-label": "IP address", autocomplete: "off" }),
+    el("input", { id, class: "code", type: "text", oninput: () => pairIfReady(id, addrs), inputMode: "numeric", placeholder: "Code", "aria-label": "Pairing code", autocomplete: "off", maxLength: 7 }),
+    el("button", { class: "main", type: "submit", disabled: pairingNow }, pairingNow ? "Pairing…" : "Pair"));
 
   return el("section", {},
     el("h2", {}, "Connect to the server"),
