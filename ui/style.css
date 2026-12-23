@@ -42,7 +42,11 @@ input.code { width: 9em; font-size: 18px; letter-spacing: .15em; font-variant-nu
 .role { width: 64px; height: 64px; flex: none; }
 .about h2 { margin-bottom: 8px; }
 .credit { font-size: 12px; }
-.links { display: flex; flex-direction: column; align-items: flex-end; }
+/* Links line up with the name, and in a column from row to row. */
+.item { align-items: flex-start; }
+.item button { margin-top: -4px; }
+.links { display: flex; flex-direction: column; align-items: flex-start; min-width: 90px; }
+.links button + button { margin-top: 0; }
 .stack { display: flex; flex-direction: column; gap: 6px; }
 .tick { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .tick input { margin: 0; accent-color: var(--brand); }

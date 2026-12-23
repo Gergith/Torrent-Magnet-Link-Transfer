@@ -136,7 +136,7 @@ function itemRow(i) {
   const retry = i.reopen ? null
     : i.status === "failed" ? button("Try again", () => call("retry", { id: i.id }), "link")
     : i.status === "opened" ? button("Open again", () => call("retry", { id: i.id }), "link") : null;
-  return el("div", { class: "row" },
+  return el("div", { class: "row item" },
     el("div", { class: "grow" },
       el("div", { class: "name" }, i.name),
       el("div", { class: "status " + i.status }, i.error ? `${words}: ${i.error}` : words),
