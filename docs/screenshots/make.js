@@ -46,6 +46,7 @@ async function windowShot(context, { snap, type }) {
   }, snap);
   await page.goto(`file://${root}/ui/index.html`);
   await page.waitForSelector("header");
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth));
   if (type) {
     await page.click("button.main");
     await page.fill("#code", type);

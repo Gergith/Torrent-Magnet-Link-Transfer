@@ -16,4 +16,5 @@ cp "$tmp/icon.ico" ..
 for role in send receive; do
   rsvg-convert -w 64 $role-tiny.svg -o ../$role-tray.png
   rsvg-convert -w 128 $role-full.svg -o ../$role-window.png
+  cp $role-full.svg ../../../ui/$role.svg
 done

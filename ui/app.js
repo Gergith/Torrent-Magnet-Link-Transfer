@@ -78,6 +78,7 @@ function chooseRole() {
   const choice = (role, title, text) =>
     el("button", { class: "choice", type: "button", onclick: () => call("set_role", { role }) }, el("strong", {}, title), el("span", { class: "soft" }, text));
   return [
+    logo(),
     el("h1", {}, "What should this computer do?"),
     choice("sender", "Send links", "For the laptop where you browse. Magnet links and .torrent files you click go to your other computer."),
     choice("receiver", "Receive and open links", "For the computer with your torrent app. Links that arrive open there as if you had clicked them."),
@@ -86,6 +87,15 @@ function chooseRole() {
 
 function header(title, action) {
   return el("header", {}, el("h1", {}, title), action);
+}
+
+// The arrow goes into the screen where links are sent, and out where they arrive.
+// One element for good, so it doesn't flicker when the page is redrawn.
+const logoImage = el("img", { class: "logo", alt: "" });
+function logo() {
+  const src = snap.role === "receiver" ? "receive.svg" : "send.svg";
+  if (logoImage.getAttribute("src") !== src) logoImage.src = src;
+  return logoImage;
 }
 
 function peerLine() {
@@ -101,6 +111,7 @@ function queue() {
   const paired = snap.peers.length > 0;
   const done = snap.items.filter((i) => i.status === "opened").map((i) => i.id);
   return [
+    logo(),
     header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
     updateBanner(),
     snap.problem && el("section", { class: "problem" }, snap.problem),
