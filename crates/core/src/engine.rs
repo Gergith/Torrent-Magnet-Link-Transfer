@@ -158,8 +158,7 @@ impl Engine {
     pub fn snapshot(&self) -> Snapshot {
         let st = self.state();
         let c = &st.store.config;
-        let pairing_code =
-            st.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| p.code.clone());
+        let pairing_code = st.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| p.code.clone());
         let addresses = match (&pairing_code, st.port) {
             // The sender assumes the usual port when none is typed.
             (Some(_), Some(DEFAULT_PORT)) => discovery::local_addresses().iter().map(|ip| ip.to_string()).collect(),
@@ -174,11 +173,7 @@ impl Engine {
             peers: c
                 .peers
                 .iter()
-                .map(|p| PeerView {
-                    key: p.key.clone(),
-                    name: p.name.clone(),
-                    online: st.online.contains_key(&p.key),
-                })
+                .map(|p| PeerView { key: p.key.clone(), name: p.name.clone(), online: st.online.contains_key(&p.key) })
                 .collect(),
             items,
             found: st.found.clone(),
@@ -394,7 +389,9 @@ impl Engine {
             let stream = match timeout(Duration::from_secs(4), TcpStream::connect(&addr)).await {
                 Ok(Ok(s)) => s,
                 _ => {
-                    last_error = anyhow!("Couldn't reach {addr}. Check that Link Relay is open there and allowed through its firewall.");
+                    last_error = anyhow!(
+                        "Couldn't reach {addr}. Check that Link Relay is open there and allowed through its firewall."
+                    );
                     continue;
                 }
             };
@@ -669,9 +666,8 @@ impl Engine {
             let me = self.clone();
             let id = item.id.clone();
             let rev = item.rev;
-            let result = tokio::task::spawn_blocking(move || me.open_item(&item))
-                .await
-                .unwrap_or_else(|e| Err(anyhow!("{e}")));
+            let result =
+                tokio::task::spawn_blocking(move || me.open_item(&item)).await.unwrap_or_else(|e| Err(anyhow!("{e}")));
             self.record_opened(&id, rev, result);
             // Give a torrent app that is just starting a moment between links.
             tokio::time::sleep(Duration::from_millis(500)).await;

@@ -24,11 +24,7 @@ impl Link {
         if starts_with_ignore_case(arg, "magnet:") {
             return Link::magnet(arg);
         }
-        let path = if starts_with_ignore_case(arg, "file://") {
-            path_from_file_url(arg)?
-        } else {
-            PathBuf::from(arg)
-        };
+        let path = if starts_with_ignore_case(arg, "file://") { path_from_file_url(arg)? } else { PathBuf::from(arg) };
         Link::torrent_file(&path)
     }
 
@@ -41,9 +37,7 @@ impl Link {
 
     pub fn torrent_file(path: &Path) -> Result<Link> {
         let shown = path.display();
-        let size = std::fs::metadata(path)
-            .with_context(|| format!("Can't read {shown}"))?
-            .len();
+        let size = std::fs::metadata(path).with_context(|| format!("Can't read {shown}"))?.len();
         ensure!(size <= MAX_TORRENT_BYTES as u64, "{shown} is too large to be a torrent file");
         let bytes = std::fs::read(path).with_context(|| format!("Can't read {shown}"))?;
         Link::torrent(bytes).with_context(|| format!("{shown} is not a valid torrent file"))
@@ -71,10 +65,7 @@ pub fn looks_like_link(arg: &str) -> bool {
 pub fn check_magnet(uri: &str) -> Result<()> {
     ensure!(uri.len() <= MAX_MAGNET_BYTES, "Magnet link is too long");
     ensure!(starts_with_ignore_case(uri, "magnet:?"), "Not a magnet link");
-    ensure!(
-        uri.to_ascii_lowercase().replace("%3a", ":").contains("urn:bt"),
-        "Magnet link has no torrent hash"
-    );
+    ensure!(uri.to_ascii_lowercase().replace("%3a", ":").contains("urn:bt"), "Magnet link has no torrent hash");
     // Default apps are started through a command line. A quote or a space here
     // could turn part of the link into extra arguments.
     ensure!(uri.chars().all(is_safe), "Magnet link contains unsafe characters");
@@ -154,10 +145,8 @@ fn path_from_file_url(url: &str) -> Result<PathBuf> {
 
 /// A file name that is valid on Windows, macOS and Linux, without extension.
 pub fn safe_file_stem(name: &str) -> String {
-    let mut s: String = name
-        .chars()
-        .map(|c| if c.is_control() || r#"<>:"/\|?*%"#.contains(c) { '_' } else { c })
-        .collect();
+    let mut s: String =
+        name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*%"#.contains(c) { '_' } else { c }).collect();
     while s.len() > 180 {
         s.pop();
     }

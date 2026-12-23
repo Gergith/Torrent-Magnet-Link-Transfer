@@ -145,9 +145,7 @@ mod os {
         }
         let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
         let exe = PathBuf::from(String::from_utf16_lossy(&buf[..end]));
-        std::env::current_exe().is_ok_and(|me| {
-            me.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy())
-        })
+        std::env::current_exe().is_ok_and(|me| me.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy()))
     }
 }
 

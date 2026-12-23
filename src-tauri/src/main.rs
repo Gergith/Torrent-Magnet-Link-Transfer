@@ -7,6 +7,7 @@ use linkrelay_core::{engine::DEFAULT_PORT, link::looks_like_link, DefaultAppOpen
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -30,10 +31,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![HIDDEN]),
-        ))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .manage(Early::default())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
@@ -114,9 +112,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         // On macOS the link that started us arrives a moment after launch.
         if cfg!(target_os = "macos") {
             tokio::time::sleep(Duration::from_millis(700)).await;
-            got_link |= engine.snapshot().items.iter().any(|i| {
-                i.created_at + 5000 > linkrelay_core::store::now_ms()
-            });
+            got_link |= engine.snapshot().items.iter().any(|i| i.created_at + 5000 > linkrelay_core::store::now_ms());
         }
         let ready = !engine.snapshot().peers.is_empty();
         if !ready || !(hidden || got_link) {
@@ -161,6 +157,17 @@ fn receive(app: &AppHandle, link: &str) {
     }
 }
 
+/// The tray and window pictures: into the monitor when sending, out of it when
+/// receiving. The tray's is a simpler drawing that stays clear when tiny.
+fn icons(role: Role) -> (Image<'static>, Image<'static>) {
+    match role {
+        Role::Receiver => {
+            (tauri::include_image!("icons/receive-tray.png"), tauri::include_image!("icons/receive-window.png"))
+        }
+        _ => (tauri::include_image!("icons/send-tray.png"), tauri::include_image!("icons/send-window.png")),
+    }
+}
+
 /// On macOS an app is in Cmd-Tab and the Dock, or in neither. We are in both
 /// while the window is open, and only in the menu bar otherwise.
 fn set_in_app_switcher(app: &AppHandle, shown: bool) {
@@ -186,11 +193,14 @@ pub fn show_window(app: &AppHandle) {
     let app = app.clone();
     // Windows deadlocks if a window is created from inside some event handlers.
     std::thread::spawn(move || {
-        let built = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-            .title(format!("Link Relay {}", app.package_info().version))
-            .inner_size(600.0, 720.0)
-            .min_inner_size(420.0, 460.0)
-            .build();
+        let role = app.try_state::<Arc<Engine>>().map_or(Role::Unset, |e| e.role());
+        let builder = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default());
+        let built = builder.icon(icons(role).1).and_then(|b| {
+            b.title(format!("Link Relay {}", app.package_info().version))
+                .inner_size(600.0, 720.0)
+                .min_inner_size(420.0, 460.0)
+                .build()
+        });
         match built {
             Ok(w) => {
                 let _ = w.set_focus();
@@ -219,9 +229,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    tray = tray.icon(icons(app.state::<Arc<Engine>>().role()).0);
     tray.build(app)?;
     Ok(())
 }
@@ -230,8 +238,19 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 async fn forward_changes(app: AppHandle, engine: Arc<Engine>) {
     use linkrelay_core::Status;
     let mut changed = engine.subscribe();
+    let mut shown_role = engine.role();
     loop {
         let snap = engine.snapshot();
+        if snap.role != shown_role {
+            shown_role = snap.role;
+            let (tray_icon, window_icon) = icons(shown_role);
+            if let Some(tray) = app.tray_by_id("tray") {
+                let _ = tray.set_icon(Some(tray_icon));
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_icon(window_icon);
+            }
+        }
         if let Some(tray) = app.tray_by_id("tray") {
             let waiting = snap.items.iter().filter(|i| i.status == Status::Waiting).count();
             let text = match (snap.role, waiting) {

@@ -169,14 +169,7 @@ impl Store {
         self.dir.join("files").join(format!("{id}.torrent"))
     }
 
-    pub fn add(
-        &mut self,
-        id: String,
-        link: Link,
-        created_at: u64,
-        status: Status,
-        peer: Option<String>,
-    ) -> Result<()> {
+    pub fn add(&mut self, id: String, link: Link, created_at: u64, status: Status, peer: Option<String>) -> Result<()> {
         let (kind, name, magnet) = match link {
             Link::Magnet { uri, name } => (Kind::Magnet, name, Some(uri)),
             Link::Torrent { bytes, name } => {
@@ -247,9 +240,7 @@ pub fn save_copy(folder: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
 
 fn load<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     match fs::read(path) {
-        Ok(b) => Ok(Some(
-            serde_json::from_slice(&b).with_context(|| format!("{} is damaged", path.display()))?,
-        )),
+        Ok(b) => Ok(Some(serde_json::from_slice(&b).with_context(|| format!("{} is damaged", path.display()))?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).with_context(|| format!("Can't read {}", path.display())),
     }
