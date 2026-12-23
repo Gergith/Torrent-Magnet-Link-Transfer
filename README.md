@@ -1,114 +1,88 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="112" alt="">
+
 # Link Relay
 
-Click a magnet link or .torrent file on one computer and it opens on another one on your home network.
+**Click a torrent link on your laptop. It opens on your other computer.**
 
-Install the same app on both computers and choose what each one does:
+[Download](../../releases/latest) · [Set up](#set-up) · [Run it on a server](docs/server.md) · [Report a problem](../../issues)
 
-- **Send links**: your laptop. Link Relay becomes the default app for magnet links and .torrent files, and passes them on instead of opening them.
-- **Receive and open links**: the computer with your torrent app. Links open there as if you had clicked them.
+</div>
 
-If the other computer isn't reachable, links wait in the queue and are sent when both are on the same network again.
+Do your torrents run on a different computer from the one you browse on? Link Relay takes the magnet links and .torrent files you click, and opens them in the torrent app on that other computer, over your home network.
 
-## Install
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/both-computers-dark.png">
+  <img src="docs/images/both-computers-light.png" alt="Two Link Relay windows. The laptop lists the links it sent, and the other computer lists the same links as opened.">
+</picture>
 
-Download the installer for your system from [Releases](../../releases/latest).
+- **Click as usual.** Link Relay becomes the default app for magnet links and .torrent files on your laptop.
+- **Works with your torrent app.** Links open in whatever the other computer already uses, such as qBittorrent.
+- **Away from home? Links wait.** They're sent when both computers are on your home network again.
+- **One list on both computers.** See what arrived, open something again, or remove it from both.
+- **Private.** Links go straight from one computer to the other, encrypted. There is no account and no cloud service.
+- **Windows, macOS and Linux**, in any combination, and [servers without a screen](docs/server.md).
 
-The installers aren't signed with a paid developer certificate, so both systems warn the first time:
+Link Relay only passes links on. It doesn't download torrents itself.
 
-- **Windows**: in the SmartScreen window choose *More info*, then *Run anyway*. When the firewall asks, allow Link Relay on private networks.
-- **macOS**: drag the app to Applications, then right-click it and choose *Open*. On macOS 15 or later, open it once and then allow it in System Settings > Privacy & Security.
+## Download
 
-### Updates
+Get the newest version from **[Releases](../../releases/latest)**, for both computers:
 
-Link Relay looks for a new version on this page's releases every few hours, and tells you when there is one. It installs only when you press *Update now*. Updates are signed, and one with a wrong signature is refused. The Linux .deb doesn't update itself; the AppImage does.
+| System | File to choose |
+| --- | --- |
+| Windows | `link-relay-…-windows-setup.exe` |
+| macOS (Apple silicon and Intel) | `link-relay-…-mac.dmg` |
+| Linux | `link-relay-…-linux.AppImage`, or `.deb` for Debian and Ubuntu |
+| Server or NAS | See [Run it on a server](docs/server.md) |
+
+### The first time you open it
+
+Windows and macOS will warn you, because the installers aren't signed with a paid developer certificate.
+
+- **Windows**: choose *More info*, then *Run anyway*. If the firewall asks, allow Link Relay on private networks.
+- **macOS**: drag the app to Applications, then right-click it and choose *Open*. On macOS 15 or later, open it once, then allow it in System Settings > Privacy & Security.
+
+After that, Link Relay tells you about new versions and installs one when you press *Update now*. The Linux .deb is the exception: download the new one yourself.
 
 ## Set up
 
-1. On the receiving computer choose *Receive and open links*, then press *Show code*.
-2. On the sending computer choose *Send links*, pick the other computer and type the code.
-3. On the sending computer press *Make default*. Windows may open its settings so you can pick Link Relay yourself.
-4. Turn on *Start when you log in* on both.
+1. **On the computer with your torrent app**, choose *Receive and open links*, then press *Show code*.
+2. **On your laptop**, choose *Send links*, pick the other computer and type the code.
+3. **On your laptop**, press *Make default*. Windows may open its settings so that you can choose Link Relay there.
+4. **On both**, turn on *Start when you log in*.
 
-Most browsers download a .torrent when you click it. Open the downloaded file, or set the browser to always open that file type.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pairing-dark.png">
+  <img src="docs/images/pairing-light.png" alt="Pairing. The other computer shows a 6-digit code and its IP address, and the code is typed on the laptop.">
+</picture>
 
-### Opening without a prompt
+Now click a magnet link. Most browsers download a .torrent file first, so open the downloaded file, or set your browser to always open that type.
 
-By default the receiver uses its default torrent app, which may ask before adding each torrent. In qBittorrent you can turn that dialog off in its options, or choose the qBittorrent program in Link Relay's settings and add the option `--skip-dialog=true`.
+## Questions
 
-## Servers without a desktop
+**The laptop can't find the other computer.**
+Check that both are on the same network, that Link Relay is open on both, and that the other computer's firewall allows it. You can also choose *Enter an IP address instead* and type the address shown under the code.
 
-`link-relay-server` is the receiving half without a window. It runs on Linux, in Docker, and on a NAS that can run Docker, for both Intel/AMD and ARM. Your laptop uses the normal app.
+**Can torrents be added without a prompt?**
+Yes. Turn the prompt off in your torrent app's options. For qBittorrent on Windows or Linux, you can instead choose the qBittorrent program in Link Relay's settings and add the option `--skip-dialog=true`.
 
-### Docker
+**Can I keep the .torrent files?**
+Yes. Choose a folder under *Save .torrent files to* in the receiving computer's settings.
 
-1. Save [compose.yml](packaging/server/compose.yml) in a new folder. It sets up Link Relay and qBittorrent side by side. If you already run qBittorrent, copy only the `link-relay` part, and give your qBittorrent the same `./watch:/watch` folder.
-2. Set `PUID` and `PGID` to the user qBittorrent runs as, so that it can delete the files it has read.
-3. Run `docker compose up -d`.
-4. In qBittorrent's web page, open Tools > Options > Downloads, and add `/watch` under *Automatically add torrents from*. Choose *Default save location* next to it.
-5. Run `docker exec link-relay link-relay-server pair`, then type the code on your laptop.
+**Does it work over the internet?**
+No, only on your home network. Links you click elsewhere wait until you're back.
 
-Link Relay leaves each link in the `watch` folder, and qBittorrent picks it up within a few seconds. Any torrent app that reads `.torrent` and `.magnet` files from a folder works.
+**What happens when I remove a link from the list?**
+It disappears from both lists. The torrent in your torrent app stays, and so does a .torrent file saved to your folder.
 
-The setup uses Docker's host network so that your laptop can find the server by itself. Without it, publish port 47126, and on the laptop choose *Enter an IP address instead* and type the server's address. The address shown with the code is then Docker's own, so don't use that one.
+## More
 
-### Linux
+- [Run it on a server, in Docker or on a NAS](docs/server.md)
+- [How it works, and how to build it](docs/development.md)
 
-Download `link-relay-server` for your processor from [Releases](../../releases/latest), then:
-
-```
-tar -xzf link-relay-server-*.tar.gz
-sudo install link-relay-server /usr/local/bin/
-sudo cp link-relay-server.service /etc/systemd/system/
-sudo nano /etc/systemd/system/link-relay-server.service   # set User
-sudo systemctl enable --now link-relay-server
-sudo LINK_RELAY_DATA=/var/lib/link-relay-server link-relay-server pair
-```
-
-The service hands links to `qbittorrent-nox`, which passes them to the copy that is already running, so both must run as the same user. To use a watched folder instead, change the `ExecStart` line as the file shows. If the server has a firewall, allow TCP port 47126, and UDP port 5353 for finding it.
-
-### Commands
-
-| Command | What it does |
-| --- | --- |
-| `pair` | Shows a code to type on the sending computer |
-| `status` | Shows what the server is doing and which computers are paired |
-| `list` | Shows the links that have arrived |
-| `retry 2` | Opens number 2 in the list again |
-| `remove 2` or `remove --opened` | Removes links from the list on both computers |
-| `unpair "My laptop"` | Forgets a computer |
-
-`link-relay-server run --help` lists the settings, each of which can also be an environment variable.
-
-## How it works
-
-- `crates/core` has everything except the window: pairing, discovery, transfer, the queue and opening links. It has no GUI dependency.
-- `crates/server` is the version without a window, and `packaging/server` its Docker and systemd files.
-- `src-tauri` is the desktop app (Tauri 2). `ui` is its window, in plain HTML and JavaScript.
-
-The receiver announces itself with mDNS and listens on TCP port 47126. Connections are encrypted (Noise XX) and only paired computers are accepted. Pairing uses the 6-digit code through SPAKE2, so the code can't be worked out by listening in, and five wrong tries cancel it.
-
-Both ends check that each item really is a magnet link or a torrent file. Links are passed to programs as a single argument, never through a shell.
-
-Removing an item from the list on one end removes it on the other. It doesn't touch the torrent in your torrent app or a .torrent file saved to your own folder.
-
-## Develop
-
-Needs [Rust](https://rustup.rs), Node, and Tauri's [system packages](https://v2.tauri.app/start/prerequisites/).
-
-```
-npm install
-npm run tauri dev
-cargo test -p linkrelay-core -p link-relay-server
-```
-
-Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
-
-### Release a version
-
-1. Change `version` in the root `Cargo.toml` and commit it to `main`.
-2. Open the [Release workflow](../../actions/workflows/release.yml) and press *Run workflow*.
-
-It builds, tries and signs the installers, then publishes them, along with the server programs and the Docker image. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
+Something wrong, or an idea? [Open an issue](../../issues). Link Relay is written with the help of AI and tested on real computers.
 
 ## License
 

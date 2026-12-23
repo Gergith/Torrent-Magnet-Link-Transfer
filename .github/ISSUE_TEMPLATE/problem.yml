@@ -1,0 +1,21 @@
+name: Report a problem
+description: Something doesn't work as it should
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? Remove any links or file names you'd rather keep private.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Link Relay version
+      description: It's in the window's title bar.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: The two computers
+      placeholder: Laptop with macOS 15, PC with Windows 11 and qBittorrent
+    validations:
+      required: true
