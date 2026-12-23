@@ -46,6 +46,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Saving .torrent files to a folder | – | – | ✅ |
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |
+| Updating automatically | – | ✅ Linux | – |
 | Refusing an update that was tampered with | – | ✅ Linux | – |
 | Handing links to qBittorrent by command (headless) | – | ✅ | ✅ |
 | Handing links to qBittorrent by watched folder (headless) | – | ✅ | ✅ |

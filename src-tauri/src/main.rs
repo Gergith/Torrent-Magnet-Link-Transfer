@@ -35,7 +35,6 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Early::default())
-        .manage(updates::Found::default())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::set_role,
@@ -60,6 +59,7 @@ fn main() {
             commands::update_status,
             commands::check_update,
             commands::install_update,
+            commands::set_auto_update,
         ])
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
@@ -92,6 +92,9 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
     };
     let engine = Engine::new(&dir, &computer_name(), DEFAULT_PORT, Box::new(DefaultAppOpener))?;
     app.manage(engine.clone());
+    let current = app.package_info().version.to_string();
+    let (updates, updated) = updates::Updates::load(dir.join("updates.json"), &current);
+    app.manage(updates);
 
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut got_link = receive_args(app, std::env::args().skip(1), &cwd);
@@ -122,8 +125,11 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
             got_link |= engine.snapshot().items.iter().any(|i| i.created_at + 5000 > linkrelay_core::store::now_ms());
         }
         let ready = !engine.snapshot().peers.is_empty();
-        if !ready || !(hidden || got_link) {
-            show_window(&handle);
+        match updated {
+            Some(back) if ready && !back.window => {}
+            Some(back) => open_window(&handle, back.focus),
+            None if ready && (hidden || got_link) => {}
+            None => show_window(&handle),
         }
     });
     Ok(())
@@ -197,6 +203,10 @@ fn set_in_app_switcher(app: &AppHandle, shown: bool) {
 }
 
 pub fn show_window(app: &AppHandle) {
+    open_window(app, true);
+}
+
+fn open_window(app: &AppHandle, focus: bool) {
     set_in_app_switcher(app, true);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -213,12 +223,14 @@ pub fn show_window(app: &AppHandle) {
             b.title(format!("Link Relay {}", app.package_info().version))
                 .inner_size(600.0, 720.0)
                 .min_inner_size(420.0, 460.0)
+                .focused(focus)
                 .build()
         });
         match built {
-            Ok(w) => {
+            Ok(w) if focus => {
                 let _ = w.set_focus();
             }
+            Ok(_) => {}
             Err(e) => log::error!("couldn't open the window: {e}"),
         }
     });
@@ -250,7 +262,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "update" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Err(e) = updates::install(&app).await {
+                    if let Err(e) = updates::install(&app, false).await {
                         show_notice(&app, format!("Couldn't install the update: {e:#}"));
                     }
                 });

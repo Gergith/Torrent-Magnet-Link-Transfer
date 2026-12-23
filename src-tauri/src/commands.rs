@@ -196,5 +196,10 @@ pub async fn check_update(app: AppHandle) -> Res<updates::UpdateStatus> {
 
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Res {
-    updates::install(&app).await.map_err(|e| format!("Couldn't install the update: {e:#}"))
+    updates::install(&app, false).await.map_err(|e| format!("Couldn't install the update: {e:#}"))
+}
+
+#[tauri::command]
+pub async fn set_auto_update(app: AppHandle, on: bool) -> Res {
+    updates::set_auto(&app, on).map_err(text)
 }

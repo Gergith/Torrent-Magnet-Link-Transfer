@@ -51,7 +51,7 @@ Windows and macOS will warn you, because the installers aren't signed with a pai
 - **Windows**: choose *More info*, then *Run anyway*. If the firewall asks, allow Link Relay on private networks.
 - **macOS**: drag the app to Applications, then right-click it and choose *Open*. On macOS 15 or later, open it once, then allow it in System Settings > Privacy & Security.
 
-After that, Link Relay tells you about new versions and installs one when you press *Update now*. The Linux .deb is the exception: download the new one yourself.
+After that, Link Relay tells you about new versions and installs one when you press *Update now*. To have it do that by itself, tick *Auto update* in Settings. The Linux .deb is the exception: download the new one yourself.
 
 ## Set up
 

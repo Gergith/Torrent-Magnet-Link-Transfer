@@ -8,8 +8,7 @@ let view = "queue";
 let pairingWith = null; // address list being paired with
 let pairingNow = false;
 let finishInSettings = false;
-let update = { current: "", available: null, supported: false };
-let updating = false;
+let update = { current: "", available: null, supported: false, auto: false, installing: false };
 
 const STATUS = {
   sender: { waiting: "Waiting for the server", sending: "Sending", received: "Sent, opening", opened: "Opened on the server", failed: "Failed" },
@@ -165,16 +164,17 @@ function updateBanner() {
   if (!update.available) return null;
   return el("section", {}, el("div", { class: "row" },
     el("div", { class: "grow" }, el("h2", {}, `Version ${update.available} is available`),
-      el("div", { class: "soft" }, updating ? "Downloading. Link Relay restarts when it's done." : "Link Relay restarts to install it. Your list and pairing stay.")),
-    button(updating ? "Updating…" : "Update now", installUpdate, "main", { disabled: updating })));
+      el("div", { class: "soft" }, updateText())),
+    updateButton()));
 }
 
-async function installUpdate() {
-  updating = true;
-  render();
-  await call("install_update");
-  updating = false; // only reached if it failed
-  render();
+function updateText() {
+  if (update.installing) return "Downloading. Link Relay restarts when it's done.";
+  return update.auto ? "It installs by itself when you're not using this window." : "Link Relay restarts to install it. Your list and pairing stay.";
+}
+
+function updateButton() {
+  return button(update.installing ? "Updating…" : "Update now", () => call("install_update"), "main", { disabled: update.installing });
 }
 
 async function checkUpdate() {
@@ -308,14 +308,16 @@ function settings() {
 }
 
 function about() {
-  const action = update.available ? button(updating ? "Updating…" : "Update now", installUpdate, "main", { disabled: updating })
-    : update.supported && button("Check for updates", checkUpdate);
+  const auto = el("label", { class: "tick" },
+    el("input", { type: "checkbox", checked: update.auto, onchange: (e) => call("set_auto_update", { on: e.target.checked }) }), "Auto update");
+  const action = update.supported && el("div", { class: "stack" },
+    update.available ? updateButton() : button("Check for updates", checkUpdate), auto);
   return el("section", { class: "about" },
     el("h2", {}, "About"),
     el("div", { class: "row" }, roleImage(snap.role),
       el("div", { class: "grow" },
         el("strong", {}, `Link Relay ${update.current}`),
-        update.available && el("div", {}, updating ? "Downloading. Link Relay restarts when it's done." : `Version ${update.available} is available. Link Relay restarts to install it.`),
+        update.available && el("div", {}, `Version ${update.available} is available. ${updateText()}`),
         el("div", { class: "soft credit" }, "Created by Claude, prompted by Gergith. December 2026.")),
       action));
 }
