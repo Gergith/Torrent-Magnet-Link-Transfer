@@ -76,12 +76,12 @@ function render() {
 
 function chooseRole() {
   const choice = (role, title, text) =>
-    el("button", { class: "choice", type: "button", onclick: () => call("set_role", { role }) }, el("strong", {}, title), el("span", { class: "soft" }, text));
+    el("button", { class: "choice", type: "button", onclick: () => call("set_role", { role }) },
+      roleImage(role), el("span", {}, el("strong", {}, title), el("span", { class: "soft" }, text)));
   return [
-    logo(),
     el("h1", {}, "What should this computer do?"),
-    choice("sender", "Send links", "For the laptop where you browse. Magnet links and .torrent files you click go to your other computer."),
-    choice("receiver", "Receive and open links", "For the computer with your torrent app. Links that arrive open there as if you had clicked them."),
+    choice("sender", "Send links (client)", "For the laptop where you browse. Magnet links and .torrent files you click go to your other computer."),
+    choice("receiver", "Receive and open links (server)", "For the computer with your torrent app. Links that arrive open there as if you had clicked them."),
   ];
 }
 
@@ -90,10 +90,13 @@ function header(title, action) {
 }
 
 // The arrow goes into the screen where links are sent, and out where they arrive.
+const imageFor = (role) => (role === "receiver" ? "receive.svg" : "send.svg");
+const roleImage = (role) => el("img", { class: "role", src: imageFor(role), alt: "" });
+
 // One element for good, so it doesn't flicker when the page is redrawn.
 const logoImage = el("img", { class: "logo", alt: "" });
 function logo() {
-  const src = snap.role === "receiver" ? "receive.svg" : "send.svg";
+  const src = imageFor(snap.role);
   if (logoImage.getAttribute("src") !== src) logoImage.src = src;
   return logoImage;
 }
@@ -283,12 +286,14 @@ function settings() {
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
       snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Remove", () => call("unpair", { key: p.key }), "link"))),
       !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
-    el("section", {}, setting("What this computer does", sender ? "Sends links" : "Receives and opens links",
-      button(sender ? "Switch to receiving" : "Switch to sending", async () => {
+    el("section", {}, el("div", { class: "row" }, roleImage(snap.role),
+      el("div", { class: "grow" }, el("h2", {}, sender ? "This computer is the client" : "This computer is the server"),
+        el("div", { class: "soft" }, `${sender ? "It sends links to your other computer." : "It opens links from your other computer."} Switching removes the pairing.`)),
+      button(sender ? "Switch to server" : "Switch to client", async () => {
         await call("set_role", { role: sender ? "receiver" : "sender" });
         view = "queue";
         refreshSystem();
-      })), el("div", { class: "soft" }, "Switching removes the pairing.")),
+      }))),
     el("section", {}, setting("Version", update.current, update.supported && !update.available && button("Check for updates", checkUpdate))),
   ];
 }
