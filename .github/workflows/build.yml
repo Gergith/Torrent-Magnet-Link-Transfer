@@ -104,8 +104,12 @@ jobs:
           grep 'dn=Smoke' "$queue"
           grep 'smoke-file' "$queue"
           pkill -x link-relay
+      - name: Read the version
+        id: app
+        shell: bash
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: link-relay-${{ matrix.name }}
+          name: link-relay-${{ steps.app.outputs.version }}-${{ matrix.name }}
           path: ${{ matrix.bundle }}
           if-no-files-found: error
