@@ -112,6 +112,7 @@ function queue() {
   const done = snap.items.filter((i) => i.status === "opened").map((i) => i.id);
   return [
     logo(),
+    el("div", { class: "mode" }, el("strong", {}, sender ? "Client" : "Server"), sender ? "Sends links to your other computer" : "Opens links from your other computer"),
     header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
     updateBanner(),
     snap.problem && el("section", { class: "problem" }, snap.problem),
