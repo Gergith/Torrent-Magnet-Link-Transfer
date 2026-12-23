@@ -3,9 +3,10 @@
 //! `Opener` is the seam for other ways of doing this. A headless server would
 //! add one that talks to the torrent app's web API.
 
+use crate::link::{safe_file_stem, Link};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,55 @@ pub fn split_options(text: &str) -> Vec<String> {
     }
     out.extend(word);
     out
+}
+
+/// Leaves each link as a file in a folder that the torrent app watches. This
+/// works across containers, where one can't start a program in the other.
+/// qBittorrent reads both .torrent files and .magnet files, which hold a link.
+pub struct WatchFolder(pub PathBuf);
+
+impl WatchFolder {
+    /// Files the torrent app hasn't taken yet.
+    pub fn waiting(&self) -> usize {
+        let Ok(files) = std::fs::read_dir(&self.0) else { return 0 };
+        let ours = |p: &Path| p.extension().is_some_and(|e| e == "torrent" || e == "magnet");
+        files.flatten().filter(|f| ours(&f.path())).count()
+    }
+
+    fn put(&self, name: &str, extension: &str, bytes: &[u8]) -> Result<()> {
+        let place = || -> std::io::Result<()> {
+            let stem = safe_file_stem(name);
+            let target = (1..)
+                .map(|n| match n {
+                    1 => self.0.join(format!("{stem}.{extension}")),
+                    n => self.0.join(format!("{stem} ({n}).{extension}")),
+                })
+                .find(|p| !p.exists())
+                .expect("the numbers don't run out");
+            // Renamed into place so the torrent app never sees half a file.
+            let partial = self.0.join(format!(".link-relay-{}", uuid::Uuid::new_v4()));
+            std::fs::write(&partial, bytes)?;
+            std::fs::rename(&partial, &target).inspect_err(|_| {
+                let _ = std::fs::remove_file(&partial);
+            })
+        };
+        place().with_context(|| format!("Can't write to {}", self.0.display()))
+    }
+}
+
+impl Opener for WatchFolder {
+    fn open(&self, target: OpenTarget<'_>, _app: Option<&App>) -> Result<()> {
+        match target {
+            OpenTarget::Magnet(uri) => {
+                let link = Link::magnet(uri)?;
+                self.put(link.name(), "magnet", format!("{uri}\n").as_bytes())
+            }
+            OpenTarget::TorrentFile(path) => match Link::torrent_file(path)? {
+                Link::Torrent { bytes, name } => self.put(&name, "torrent", &bytes),
+                Link::Magnet { .. } => bail!("Not a torrent file"),
+            },
+        }
+    }
 }
 
 /// Does what clicking the link on this computer would do.
@@ -143,6 +193,27 @@ fn run(cmd: &mut Command) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watch_folder_gets_whole_files_with_unique_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = WatchFolder(dir.path().into());
+        let link = "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=..%2FMy%20File";
+        folder.open(OpenTarget::Magnet(link), None).unwrap();
+        folder.open(OpenTarget::Magnet(link), None).unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let torrent = source.path().join("0b9.torrent");
+        std::fs::write(&torrent, b"d4:infod4:name4:nameee").unwrap();
+        folder.open(OpenTarget::TorrentFile(&torrent), None).unwrap();
+        let mut names: Vec<_> =
+            std::fs::read_dir(dir.path()).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        assert_eq!(names, ["_My File (2).magnet", "_My File.magnet", "name.torrent"]);
+        assert_eq!(std::fs::read_to_string(dir.path().join("_My File.magnet")).unwrap(), format!("{link}\n"));
+        assert_eq!(folder.waiting(), 3);
+        let missing = WatchFolder(dir.path().join("gone"));
+        assert!(missing.open(OpenTarget::Magnet(link), None).is_err());
+    }
 
     #[test]
     fn options() {

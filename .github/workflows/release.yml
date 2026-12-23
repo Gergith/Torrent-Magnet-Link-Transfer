@@ -37,8 +37,12 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+  server:
+    needs: version
+    uses: ./.github/workflows/server.yml
+
   publish:
-    needs: [version, build]
+    needs: [version, build, server]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,6 +57,34 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
       - name: Publish
         run: gh release create "$TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "Link Relay ${TAG#v}"
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+
+  image:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: server-*
+          path: built
+      - name: Build and publish the Docker image
+        run: |
+          for arch in amd64 arm64; do
+            mkdir -p "dist/$arch"
+            tar -xzf "built/server-$arch/link-relay-server-$arch.tar.gz" -C "dist/$arch"
+          done
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/link-relay-server"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -f packaging/server/Dockerfile -t "$image:latest" -t "$image:${TAG#v}" .
         env:
           TAG: ${{ needs.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}

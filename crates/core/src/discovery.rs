@@ -20,11 +20,17 @@ pub struct Found {
 /// This computer's home network addresses, the most likely one first. Virtual
 /// machines and VPNs add addresses of their own, so there can be several.
 pub fn local_addresses() -> Vec<Ipv4Addr> {
-    let all = if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter_map(|i| match i.ip() {
+    let interfaces = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
+    let all = interfaces.filter(|i| !for_containers(&i.name)).filter_map(|i| match i.ip() {
         IpAddr::V4(ip) => Some(ip),
         IpAddr::V6(_) => None,
     });
     rank(all.collect(), main_address())
+}
+
+/// Docker's own networks on this computer, which nothing else can reach.
+fn for_containers(interface: &str) -> bool {
+    interface.starts_with("docker") || interface.starts_with("br-")
 }
 
 /// The address used to reach other networks, which is normally the real network

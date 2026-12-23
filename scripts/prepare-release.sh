@@ -27,6 +27,9 @@ cp "$(one '*.app.tar.gz')" "$out/$name-mac-update.tar.gz"
 cp "$(one '*-setup.exe')" "$out/$name-windows-setup.exe"
 cp "$(one '*.AppImage')" "$out/$name-linux.AppImage"
 cp "$(one '*.deb')" "$out/$name-linux.deb"
+for arch in amd64 arm64; do
+  cp "$(one "link-relay-server-$arch.tar.gz")" "$out/link-relay-server-$version-linux-$arch.tar.gz"
+done
 
 mac=$(cat "$(one '*.app.tar.gz.sig')")
 windows=$(cat "$(one '*-setup.exe.sig')")

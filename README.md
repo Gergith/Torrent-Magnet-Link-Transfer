@@ -35,9 +35,54 @@ Most browsers download a .torrent when you click it. Open the downloaded file, o
 
 By default the receiver uses its default torrent app, which may ask before adding each torrent. In qBittorrent you can turn that dialog off in its options, or choose the qBittorrent program in Link Relay's settings and add the option `--skip-dialog=true`.
 
+## Servers without a desktop
+
+`link-relay-server` is the receiving half without a window. It runs on Linux, in Docker, and on a NAS that can run Docker, for both Intel/AMD and ARM. Your laptop uses the normal app.
+
+### Docker
+
+1. Save [compose.yml](packaging/server/compose.yml) in a new folder. It sets up Link Relay and qBittorrent side by side. If you already run qBittorrent, copy only the `link-relay` part, and give your qBittorrent the same `./watch:/watch` folder.
+2. Set `PUID` and `PGID` to the user qBittorrent runs as, so that it can delete the files it has read.
+3. Run `docker compose up -d`.
+4. In qBittorrent's web page, open Tools > Options > Downloads, and add `/watch` under *Automatically add torrents from*. Choose *Default save location* next to it.
+5. Run `docker exec link-relay link-relay-server pair`, then type the code on your laptop.
+
+Link Relay leaves each link in the `watch` folder, and qBittorrent picks it up within a few seconds. Any torrent app that reads `.torrent` and `.magnet` files from a folder works.
+
+The setup uses Docker's host network so that your laptop can find the server by itself. Without it, publish port 47126, and on the laptop choose *Enter an IP address instead* and type the server's address. The address shown with the code is then Docker's own, so don't use that one.
+
+### Linux
+
+Download `link-relay-server` for your processor from [Releases](../../releases/latest), then:
+
+```
+tar -xzf link-relay-server-*.tar.gz
+sudo install link-relay-server /usr/local/bin/
+sudo cp link-relay-server.service /etc/systemd/system/
+sudo nano /etc/systemd/system/link-relay-server.service   # set User
+sudo systemctl enable --now link-relay-server
+sudo LINK_RELAY_DATA=/var/lib/link-relay-server link-relay-server pair
+```
+
+The service hands links to `qbittorrent-nox`, which passes them to the copy that is already running, so both must run as the same user. To use a watched folder instead, change the `ExecStart` line as the file shows. If the server has a firewall, allow TCP port 47126, and UDP port 5353 for finding it.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `pair` | Shows a code to type on the sending computer |
+| `status` | Shows what the server is doing and which computers are paired |
+| `list` | Shows the links that have arrived |
+| `retry 2` | Opens number 2 in the list again |
+| `remove 2` or `remove --opened` | Removes links from the list on both computers |
+| `unpair "My laptop"` | Forgets a computer |
+
+`link-relay-server run --help` lists the settings, each of which can also be an environment variable.
+
 ## How it works
 
 - `crates/core` has everything except the window: pairing, discovery, transfer, the queue and opening links. It has no GUI dependency.
+- `crates/server` is the version without a window, and `packaging/server` its Docker and systemd files.
 - `src-tauri` is the desktop app (Tauri 2). `ui` is its window, in plain HTML and JavaScript.
 
 The receiver announces itself with mDNS and listens on TCP port 47126. Connections are encrypted (Noise XX) and only paired computers are accepted. Pairing uses the 6-digit code through SPAKE2, so the code can't be worked out by listening in, and five wrong tries cancel it.
@@ -53,7 +98,7 @@ Needs [Rust](https://rustup.rs), Node, and Tauri's [system packages](https://v2.
 ```
 npm install
 npm run tauri dev
-cargo test -p linkrelay-core
+cargo test -p linkrelay-core -p link-relay-server
 ```
 
 Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
@@ -63,7 +108,7 @@ Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
 1. Change `version` in the root `Cargo.toml` and commit it to `main`.
 2. Open the [Release workflow](../../actions/workflows/release.yml) and press *Run workflow*.
 
-It builds, tries and signs the installers, then publishes them. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
+It builds, tries and signs the installers, then publishes them, along with the server programs and the Docker image. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
 
 ## License
 

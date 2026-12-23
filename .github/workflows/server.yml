@@ -1,0 +1,63 @@
+name: Server
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test -p linkrelay-core -p link-relay-server --locked --target ${{ matrix.target }}
+      - name: Build
+        run: |
+          cargo build --release -p link-relay-server --locked --target ${{ matrix.target }}
+          mkdir -p dist/${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/link-relay-server dist/${{ matrix.arch }}/
+          tar -czf link-relay-server-${{ matrix.arch }}.tar.gz \
+            -C "$PWD/dist/${{ matrix.arch }}" link-relay-server \
+            -C "$PWD/packaging/server" link-relay-server.service \
+            -C "$PWD" LICENSE
+      - name: Try the Docker image
+        run: |
+          docker build -f packaging/server/Dockerfile -t server .
+          docker run -d --name server server
+          for i in $(seq 20); do
+            docker exec server link-relay-server status | grep 'Receiving on port 47126' && break
+            sleep 1
+          done
+          docker logs server
+          docker exec server link-relay-server status | grep 'Receiving on port 47126'
+          docker exec server stat -c %u /data/control.sock | grep -x 1000
+          docker stop server
+          test "$(docker inspect -f '{{.State.ExitCode}}' server)" = 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.arch }}
+          path: link-relay-server-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error

@@ -12,5 +12,5 @@ mod wire;
 
 pub use engine::{Engine, Snapshot};
 pub use link::Link;
-pub use opener::{App, DefaultAppOpener, OpenTarget, Opener};
+pub use opener::{App, DefaultAppOpener, OpenTarget, Opener, WatchFolder};
 pub use store::{Item, Kind, Role, Status};
