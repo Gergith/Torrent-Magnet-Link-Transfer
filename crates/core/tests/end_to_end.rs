@@ -269,3 +269,58 @@ async fn client_can_open_its_links_itself() {
     assert!(opened.len() == 2 && opened.contains(&MAGNET.to_string()));
     assert_eq!(status(&tx), [Status::Waiting; 2], "still sent to the server later");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sends_new_files_from_a_folder() {
+    let (tx, rx) = paired(0).await;
+    let downloads = tempfile::tempdir().unwrap();
+    let make = |name: &str| {
+        let made = torrent(tx.dir.path(), name, 10);
+        let file = downloads.path().join(format!("{name}.torrent"));
+        std::fs::rename(made, &file).unwrap();
+        file
+    };
+    let old = make("old");
+    let mut settings = Intake { on: true, folder: Some(downloads.path().into()), ..Default::default() };
+    tx.engine.set_intake(settings.clone()).unwrap();
+
+    // Kept: only the new one is sent, and removing it leaves the file.
+    let kept = make("kept");
+    std::fs::write(downloads.path().join("broken.torrent"), "not one").unwrap();
+    until("sent", || status(&tx) == [Status::Opened]).await;
+    assert_eq!(tx.engine.snapshot().items[0].name, "kept");
+    // The browser opening it as well doesn't send it twice.
+    tx.engine.handle_os_argument(&kept.display().to_string()).unwrap();
+    assert_eq!(status(&tx).len(), 1);
+    let id = tx.engine.snapshot().items[0].id.clone();
+    tx.engine.delete(&[id]).unwrap();
+    until("gone from both", || status(&rx).is_empty()).await;
+    assert!(kept.exists());
+
+    // Deleted at the end, here from the server's side.
+    settings.delete_on_remove = true;
+    tx.engine.set_intake(settings.clone()).unwrap();
+    let end = make("end");
+    until("sent", || status(&rx) == [Status::Opened]).await;
+    assert!(end.exists());
+    let id = rx.engine.snapshot().items[0].id.clone();
+    rx.engine.delete(&[id]).unwrap();
+    until("file deleted", || !end.exists()).await;
+
+    // Deleted at the start. The server still gets it.
+    settings.delete_on_add = true;
+    tx.engine.set_intake(settings.clone()).unwrap();
+    let start = make("start");
+    until("file deleted", || !start.exists()).await;
+    until("still sent", || status(&rx) == [Status::Opened]).await;
+
+    // A file that changed since isn't ours to delete.
+    settings.delete_on_add = false;
+    tx.engine.set_intake(settings).unwrap();
+    let edited = make("edited");
+    until("listed", || status(&tx).len() == 2).await;
+    std::fs::write(&edited, "something else").unwrap();
+    let id = tx.engine.snapshot().items[0].id.clone();
+    tx.engine.delete(&[id]).unwrap();
+    assert!(edited.exists() && old.exists() && kept.exists());
+}

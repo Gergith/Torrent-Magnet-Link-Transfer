@@ -24,8 +24,7 @@ impl Link {
         if starts_with_ignore_case(arg, "magnet:") {
             return Link::magnet(arg);
         }
-        let path = if starts_with_ignore_case(arg, "file://") { path_from_file_url(arg)? } else { PathBuf::from(arg) };
-        Link::torrent_file(&path)
+        Link::torrent_file(&file_from_os_argument(arg)?)
     }
 
     pub fn magnet(uri: &str) -> Result<Link> {
@@ -54,6 +53,16 @@ impl Link {
             Link::Magnet { name, .. } | Link::Torrent { name, .. } => name,
         }
     }
+}
+
+/// The file that such an argument names, when it isn't a magnet link.
+pub fn file_from_os_argument(arg: &str) -> Result<PathBuf> {
+    let arg = arg.trim();
+    if starts_with_ignore_case(arg, "file://") {
+        return path_from_file_url(arg);
+    }
+    ensure!(!starts_with_ignore_case(arg, "magnet:"), "Not a file");
+    Ok(PathBuf::from(arg))
 }
 
 /// True for command line arguments that look like something to send, so that

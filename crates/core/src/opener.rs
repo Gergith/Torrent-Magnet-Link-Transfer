@@ -37,6 +37,12 @@ pub struct App {
 pub trait Opener: Send + Sync {
     /// `app` is None for the system default.
     fn open(&self, target: OpenTarget<'_>, app: Option<&App>) -> Result<()>;
+
+    /// Deletes a file of the user's, if they asked for that. The desktop app
+    /// moves it to the Trash instead.
+    fn discard(&self, file: &Path) -> Result<()> {
+        Ok(std::fs::remove_file(file)?)
+    }
 }
 
 /// Splits typed options at spaces, keeping "quoted parts" together.

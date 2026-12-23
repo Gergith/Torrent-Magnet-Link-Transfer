@@ -1,7 +1,7 @@
 //! What the window can ask for. Errors come back as text to show.
 
-use crate::{defaults, size, updates};
-use linkrelay_core::{opener::split_options, App, Engine, Role, Snapshot};
+use crate::{defaults, notify, size, updates};
+use linkrelay_core::{opener::split_options, App, Engine, Intake, Role, Snapshot};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -180,6 +180,7 @@ pub struct SystemStatus {
     default_magnet: bool,
     default_torrent: bool,
     autostart: bool,
+    notifications: bool,
     /// The user picked the window size.
     own_size: bool,
     os: &'static str,
@@ -192,6 +193,7 @@ pub async fn system_status(app: AppHandle) -> SystemStatus {
         default_magnet,
         default_torrent,
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        notifications: app.state::<notify::Notifications>().on(),
         own_size: app.state::<size::WindowSize>().chosen(),
         os: std::env::consts::OS,
     }
@@ -239,4 +241,67 @@ pub async fn page_height(window: WebviewWindow, height: f64) {
 #[tauri::command]
 pub async fn follow_page(window: WebviewWindow) {
     size::follow_page(&window);
+}
+
+#[tauri::command]
+pub async fn wanted_page(app: AppHandle) -> Option<&'static str> {
+    app.state::<crate::Wanted>().0.lock().unwrap().take()
+}
+
+#[tauri::command]
+pub async fn open_project_page(app: AppHandle) -> Res {
+    crate::open_project_page(&app).map_err(text)
+}
+
+#[tauri::command]
+pub async fn set_notifications(app: AppHandle, on: bool) -> Res {
+    app.state::<notify::Notifications>().set(on).map_err(|e| e.to_string())
+}
+
+/// Turning it on without a folder starts with Downloads, or asks if the system
+/// doesn't say where that is.
+#[tauri::command]
+pub async fn set_intake(app: AppHandle, engine: Eng<'_>, mut intake: Intake) -> Res {
+    if intake.on && intake.folder.is_none() {
+        intake.folder = app.path().download_dir().ok().filter(|d| d.is_dir());
+        if intake.folder.is_none() {
+            let Some(chosen) = ask_for_folder(&app).await? else { return Ok(()) };
+            intake.folder = Some(chosen);
+        }
+    }
+    apply_intake(&engine, intake).await
+}
+
+#[tauri::command]
+pub async fn pick_intake_folder(app: AppHandle, engine: Eng<'_>) -> Res {
+    let Some(folder) = ask_for_folder(&app).await? else { return Ok(()) };
+    let intake = Intake { folder: Some(folder), ..engine.snapshot().intake };
+    apply_intake(&engine, intake).await
+}
+
+async fn ask_for_folder(app: &AppHandle) -> Result<Option<std::path::PathBuf>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |f| {
+        let _ = tx.send(f);
+    });
+    rx.await.ok().flatten().map(|f| f.into_path()).transpose().map_err(|e| e.to_string())
+}
+
+/// Looking in the folder can wait for the system to ask the user's permission.
+async fn apply_intake(engine: &Arc<Engine>, intake: Intake) -> Res {
+    let engine = engine.clone();
+    tauri::async_runtime::spawn_blocking(move || engine.set_intake(intake))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(text)
+}
+
+#[tauri::command]
+pub async fn changelog() -> &'static str {
+    include_str!("../../CHANGELOG.md")
+}
+
+#[tauri::command]
+pub async fn seen_news(app: AppHandle) -> Res {
+    updates::seen_news(&app).map_err(text)
 }

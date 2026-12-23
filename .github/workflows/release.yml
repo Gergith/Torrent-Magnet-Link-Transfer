@@ -24,6 +24,7 @@ jobs:
             echo "::error::$tag is already published. Raise the version in Cargo.toml first."
             exit 1
           fi
+          scripts/release-notes.sh "${tag#v}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,7 +57,9 @@ jobs:
         env:
           TAG: ${{ needs.version.outputs.tag }}
       - name: Publish
-        run: gh release create "$TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "Link Relay ${TAG#v}"
+        run: |
+          scripts/release-notes.sh "${TAG#v}" > notes.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --notes-file notes.md --title "Link Relay ${TAG#v}"
         env:
           TAG: ${{ needs.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}

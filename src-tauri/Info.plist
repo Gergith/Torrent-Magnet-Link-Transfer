@@ -4,6 +4,16 @@
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Link Relay sends links between the client and the server over your home network.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Link Relay looks here for new .torrent files to send, because you chose this folder in its settings.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Link Relay looks here for new .torrent files to send, because you chose this folder in its settings.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Link Relay looks here for new .torrent files to send, because you chose this folder in its settings.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Link Relay looks here for new .torrent files to send, because you chose this folder in its settings.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Link Relay looks here for new .torrent files to send, because you chose this folder in its settings.</string>
   <key>NSBonjourServices</key>
   <array><string>_linkrelay._tcp</string></array>
   <key>CFBundleURLTypes</key>

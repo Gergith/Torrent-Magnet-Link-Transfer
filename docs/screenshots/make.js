@@ -13,6 +13,7 @@ const item = (kind, name, status, created_at) =>
   ({ id: name, kind, name, magnet: null, created_at, status, error: null, peer: "k", saved_to: null, reopen: false });
 const base = {
   items: [], found: [], pairing_code: null, addresses: [], open_with: null, save_folder: null, port: 47126, problem: null,
+  intake: { on: false, folder: null, delete_on_add: false, delete_on_remove: false }, intake_problem: null,
 };
 const links = (last) => [
   item("magnet", "Blender Studio: Sprite Fright (4K)", last, at(9, 42)),

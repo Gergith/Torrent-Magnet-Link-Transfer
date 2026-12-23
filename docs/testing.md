@@ -8,7 +8,7 @@ Link Relay is young, and it was written by Claude, an AI, with Gergith directing
 
 ✅ means it worked. A dash means nobody has tried it that way yet.
 
-Last updated for version 0.5.2.
+Last updated for version 0.6.0.
 
 ## Systems
 
@@ -45,6 +45,9 @@ The automatic tests here run a client and a server together on one machine, with
 | Trying a failed link again | – | – | ✅ |
 | Opening a link on the client too ("Open here") | – | ✅ | ✅ |
 | Saving .torrent files to a folder | – | – | ✅ |
+| Sending new .torrent files from a watched folder | – | ✅ Linux | ✅ |
+| Deleting those files, at either point | – | ✅ Linux, to the Trash | ✅ |
+| Notifications | – | ✅ Linux | – |
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |
 | Updating automatically | – | ✅ Linux | – |

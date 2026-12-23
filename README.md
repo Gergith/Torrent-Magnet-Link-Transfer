@@ -27,6 +27,7 @@ Away from home, the client keeps your links in a queue. Nothing reaches the serv
 - **Click as usual.** Link Relay becomes the default app for magnet links and .torrent files on the client.
 - **Works with your torrent app.** Links open in whatever the server already uses, such as qBittorrent.
 - **Queue links anywhere.** They wait on the client and are sent when it's back on your home network.
+- **Sends downloaded .torrent files too.** The client can watch your Downloads folder and send new ones by itself.
 - **One list on both computers.** See what arrived, open something again, or remove it from both.
 - **Private.** Links go straight from the client to the server, encrypted. There is no account and no cloud service.
 - **Windows, macOS and Linux**, in any combination, and [headless servers](docs/server.md).
@@ -65,7 +66,7 @@ After that, Link Relay tells you about new versions and installs one when you pr
   <img src="docs/images/pairing-light.png" alt="Pairing. The server shows a 6-digit code and its IP address, and the code is typed on the client.">
 </picture>
 
-Now click a magnet link on the client. Most browsers download a .torrent file first, so open the downloaded file, or set your browser to always open that type.
+Now click a magnet link on the client. Most browsers download a .torrent file instead of opening it. Open the downloaded file, or turn on *Send new .torrent files by itself* in the client's settings.
 
 ## Questions
 
@@ -77,6 +78,9 @@ Yes. Turn the prompt off in your torrent app's options. If the server runs qBitt
 
 **Can I keep the .torrent files?**
 Yes. Choose a folder under *Save .torrent files to* in the server's settings.
+
+**Can it clean up my Downloads folder?**
+Yes, if the client watches that folder. Link Relay can delete each .torrent file once it's in the list, or when you remove it from the list. The files go to the Trash or Recycle Bin.
 
 **Can I start a download at home while I'm out?**
 No. You can queue links from anywhere, but Link Relay only sends them over your home network, so downloads start after the client is home.
@@ -99,6 +103,7 @@ A person uses it with a client on macOS Monterey and a server on Windows 10 with
 ## More
 
 - [Run it on a headless server, in Docker or on a NAS](docs/server.md)
+- [What changed in each version](CHANGELOG.md)
 - [How it works, and how to build it](docs/development.md)
 
 Something wrong, or an idea? [Open an issue](../../issues). Link Relay is written with the help of AI and tested on real computers.

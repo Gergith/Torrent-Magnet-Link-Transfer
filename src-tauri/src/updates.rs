@@ -35,6 +35,9 @@ struct Saved {
     auto: bool,
     #[serde(default)]
     started: Option<Started>,
+    /// The version whose news the user has seen, or was new to the app with.
+    #[serde(default)]
+    news_seen: Option<String>,
 }
 
 /// Written just before installing, for the new version to read.
@@ -47,15 +50,21 @@ struct Started {
 
 /// How to come back after an update.
 pub struct Return {
+    /// The new version is running, so the update worked.
+    pub installed: bool,
     pub window: bool,
     pub focus: bool,
 }
 
 impl Updates {
-    pub fn load(file: PathBuf, current: &str) -> (Updates, Option<Return>) {
+    pub fn load(file: PathBuf, current: &str, first_start: bool) -> (Updates, Option<Return>) {
         let mut saved: Saved =
             std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let started = saved.started.take();
+        let new_here = first_start && saved.news_seen.is_none();
+        if new_here {
+            saved.news_seen = Some(current.into());
+        }
         let failed = started.as_ref().filter(|s| s.version != current).map(|s| s.version.clone());
         let updates = Updates {
             file,
@@ -64,12 +73,12 @@ impl Updates {
             installing: AtomicBool::new(false),
             failed: Mutex::new(failed),
         };
-        if started.is_some() {
+        if started.is_some() || new_here {
             if let Err(e) = updates.change(|_| {}) {
                 log::warn!("{e:#}");
             }
         }
-        (updates, started.map(|s| Return { window: s.window, focus: !s.auto }))
+        (updates, started.map(|s| Return { installed: s.version == current, window: s.window, focus: !s.auto }))
     }
 
     fn change(&self, f: impl FnOnce(&mut Saved)) -> anyhow::Result<()> {
@@ -90,6 +99,8 @@ pub struct UpdateStatus {
     supported: bool,
     auto: bool,
     installing: bool,
+    /// This version's news hasn't been looked at yet.
+    news: bool,
 }
 
 /// On Linux only an AppImage can replace itself.
@@ -103,9 +114,14 @@ pub fn available(app: &AppHandle) -> Option<String> {
 
 pub fn status(app: &AppHandle) -> UpdateStatus {
     let updates = app.state::<Updates>();
-    let auto = updates.saved.lock().unwrap().auto;
+    let current = app.package_info().version.to_string();
+    let (auto, news) = {
+        let saved = updates.saved.lock().unwrap();
+        (saved.auto, saved.news_seen.as_ref() != Some(&current))
+    };
     UpdateStatus {
-        current: app.package_info().version.to_string(),
+        news,
+        current,
         available: available(app),
         supported: supported(),
         auto,
@@ -115,6 +131,13 @@ pub fn status(app: &AppHandle) -> UpdateStatus {
 
 pub fn set_auto(app: &AppHandle, on: bool) -> anyhow::Result<()> {
     app.state::<Updates>().change(|s| s.auto = on)?;
+    let _ = app.emit("update", status(app));
+    Ok(())
+}
+
+pub fn seen_news(app: &AppHandle) -> anyhow::Result<()> {
+    let current = app.package_info().version.to_string();
+    app.state::<Updates>().change(|s| s.news_seen = Some(current))?;
     let _ = app.emit("update", status(app));
     Ok(())
 }
@@ -210,7 +233,7 @@ mod tests {
     fn remembers_the_setting_and_how_to_come_back() {
         let file = std::env::temp_dir().join(format!("link-relay-updates-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
-        let (updates, back) = Updates::load(file.clone(), "1.0.0");
+        let (updates, back) = Updates::load(file.clone(), "1.0.0", false);
         assert!(back.is_none() && !updates.saved.lock().unwrap().auto, "off until asked for");
         let start = |s: &mut Saved| {
             s.auto = true;
@@ -219,16 +242,21 @@ mod tests {
         updates.change(start).unwrap();
 
         // Installed: comes back without a window, once.
-        let (updates, back) = Updates::load(file.clone(), "1.1.0");
+        let (updates, back) = Updates::load(file.clone(), "1.1.0", false);
         assert!(back.is_some_and(|b| !b.window && !b.focus));
         assert!(updates.saved.lock().unwrap().auto && updates.failed.lock().unwrap().is_none());
-        let (updates, back) = Updates::load(file.clone(), "1.1.0");
+        let (updates, back) = Updates::load(file.clone(), "1.1.0", false);
         assert!(back.is_none());
 
         // Still the old version afterwards: not tried again by itself.
         updates.change(start).unwrap();
-        let (updates, _) = Updates::load(file.clone(), "1.0.0");
+        let (updates, _) = Updates::load(file.clone(), "1.0.0", false);
         assert_eq!(updates.failed.lock().unwrap().as_deref(), Some("1.1.0"));
+        std::fs::remove_file(&file).unwrap();
+
+        // Someone new to the app isn't told what's new.
+        let (updates, _) = Updates::load(file.clone(), "1.0.0", true);
+        assert_eq!(updates.saved.lock().unwrap().news_seen.as_deref(), Some("1.0.0"));
         std::fs::remove_file(&file).unwrap();
     }
 }

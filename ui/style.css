@@ -41,6 +41,12 @@ input.code { width: 9em; font-size: 18px; letter-spacing: .15em; font-variant-nu
 .row + .row, .rows > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .role { width: 64px; height: 64px; flex: none; }
+.option { display: flex; align-items: baseline; gap: 8px; margin: 4px 0; cursor: pointer; }
+.option input { margin: 0; accent-color: var(--brand); }
+.inline { display: flex; gap: 12px; }
+.inline button.link { padding: 4px 0; font-size: 13px; }
+ul { margin: 0; padding-left: 20px; }
+li + li { margin-top: 4px; }
 .about h2 { margin-bottom: 8px; }
 .credit { font-size: 12px; }
 /* Links line up with the name, and in a column from row to row. */

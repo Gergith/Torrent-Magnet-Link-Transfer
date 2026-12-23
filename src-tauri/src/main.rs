@@ -2,10 +2,12 @@
 
 mod commands;
 mod defaults;
+mod notify;
 mod size;
 mod updates;
 
 use linkrelay_core::{engine::DEFAULT_PORT, link::looks_like_link, DefaultAppOpener, Engine, Role};
+use linkrelay_core::{App, OpenTarget, Opener};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,8 +15,35 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_opener::OpenerExt;
 
 const HIDDEN: &str = "--hidden";
+const PROJECT_PAGE: &str = "https://github.com/Gergith/Torrent-Magnet-Link-Transfer";
+
+/// Opens links like the core does, but deletes files to the Trash.
+struct Desktop;
+
+impl Opener for Desktop {
+    fn open(&self, target: OpenTarget<'_>, app: Option<&App>) -> anyhow::Result<()> {
+        DefaultAppOpener.open(target, app)
+    }
+
+    fn discard(&self, file: &Path) -> anyhow::Result<()> {
+        #[allow(unused_mut)]
+        let mut trash = trash::TrashContext::default();
+        // The other way asks for permission to control Finder.
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            trash.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        Ok(trash.delete(file)?)
+    }
+}
+
+/// The page to show when the window opens, if not the main one.
+#[derive(Default)]
+struct Wanted(Mutex<Option<&'static str>>);
 
 /// Links that arrived while the app was still starting.
 #[derive(Default)]
@@ -35,7 +64,10 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Early::default())
+        .manage(Wanted::default())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::set_role,
@@ -64,6 +96,13 @@ fn main() {
             commands::set_auto_update,
             commands::page_height,
             commands::follow_page,
+            commands::wanted_page,
+            commands::open_project_page,
+            commands::set_notifications,
+            commands::set_intake,
+            commands::pick_intake_folder,
+            commands::changelog,
+            commands::seen_news,
         ])
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
@@ -99,10 +138,11 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         Some(d) => PathBuf::from(d),
         None => app.path().app_data_dir()?,
     };
-    let engine = Engine::new(&dir, &computer_name(), DEFAULT_PORT, Box::new(DefaultAppOpener))?;
+    let engine = Engine::new(&dir, &computer_name(), DEFAULT_PORT, Box::new(Desktop))?;
     app.manage(engine.clone());
+    app.manage(notify::Notifications::load(dir.join("notifications-off")));
     let current = app.package_info().version.to_string();
-    let (updates, updated) = updates::Updates::load(dir.join("updates.json"), &current);
+    let (updates, updated) = updates::Updates::load(dir.join("updates.json"), &current, engine.role() == Role::Unset);
     app.manage(updates);
     app.manage(size::WindowSize::load(dir.join("window.json")));
 
@@ -136,7 +176,15 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         }
         let ready = !engine.snapshot().peers.is_empty();
         match updated {
-            Some(back) if ready && !back.window => {}
+            Some(back) if ready && !back.window => {
+                if back.installed {
+                    notify::show(
+                        &handle,
+                        &format!("Link Relay is now version {current}"),
+                        "See what's new in Settings.",
+                    );
+                }
+            }
             Some(back) => open_window(&handle, back.focus),
             None if ready && (hidden || got_link) => {}
             None => show_window(&handle),
@@ -249,12 +297,17 @@ fn open_window(app: &AppHandle, focus: bool) {
 
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(app, &[&item("open", "Open Link Relay")?])?;
+    let menu = Menu::with_items(app, &[&item("open", "Open Link Relay")?, &item("settings", "Settings")?])?;
     if let Some(version) = updates::available(app) {
         menu.append(&item("update", &format!("Update to version {version}"))?)?;
     }
+    menu.append(&item("project", "GitHub page")?)?;
     menu.append(&item("quit", "Quit")?)?;
     Ok(menu)
+}
+
+fn open_project_page(app: &AppHandle) -> anyhow::Result<()> {
+    Ok(app.opener().open_url(PROJECT_PAGE, None::<&str>)?)
 }
 
 fn refresh_tray_menu(app: &AppHandle) {
@@ -270,6 +323,17 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, e| match e.id.as_ref() {
             "open" => show_window(app),
+            "settings" => {
+                *app.state::<Wanted>().0.lock().unwrap() = Some("settings");
+                show_window(app);
+                // A window that is already open asks for the page when told.
+                let _ = app.emit("wanted", ());
+            }
+            "project" => {
+                if let Err(e) = open_project_page(app) {
+                    show_notice(app, format!("Couldn't open the browser: {e:#}"));
+                }
+            }
             "update" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -298,8 +362,18 @@ async fn forward_changes(app: AppHandle, engine: Arc<Engine>) {
     use linkrelay_core::Status;
     let mut changed = engine.subscribe();
     let mut shown_role = engine.role();
+    let mut news = notify::Watcher::new(&engine.snapshot());
+    let mut tell_at = None;
     loop {
         let snap = engine.snapshot();
+        if tell_at.is_some_and(|at| at <= tokio::time::Instant::now()) {
+            tell_at = None;
+            for (title, body) in news.take(&snap) {
+                notify::show(&app, &title, &body);
+            }
+        } else if tell_at.is_none() && news.stirred(&snap) {
+            tell_at = Some(tokio::time::Instant::now() + notify::GATHER);
+        }
         if snap.role != shown_role {
             shown_role = snap.role;
             let (tray_icon, window_icon) = icons(shown_role);
@@ -319,8 +393,15 @@ async fn forward_changes(app: AppHandle, engine: Arc<Engine>) {
             let _ = tray.set_tooltip(Some(text));
         }
         let _ = app.emit("changed", &snap);
-        if changed.changed().await.is_err() {
-            return;
+        let time_to_tell = async {
+            match tell_at {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            result = changed.changed() => if result.is_err() { return },
+            _ = time_to_tell => continue,
         }
         tokio::time::sleep(Duration::from_millis(60)).await;
         changed.mark_unchanged();

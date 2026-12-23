@@ -7,7 +7,8 @@
 //! dropped connection or a restart at any point only means the work is redone.
 
 use crate::discovery::{self, Found};
-use crate::link::Link;
+use crate::intake::{self, Intake, Listing, Seen};
+use crate::link::{file_from_os_argument, Link};
 use crate::opener::{App, OpenTarget, Opener};
 use crate::secure::{self, Connection, SecureWriter};
 use crate::store::{device_id, now_ms, save_copy, Item, Kind, Peer, Role, Status, Store, Tombstone};
@@ -30,6 +31,7 @@ use tokio::time::timeout;
 
 pub const DEFAULT_PORT: u16 = 47126;
 const RETRY_EVERY: Duration = Duration::from_secs(5);
+const INTAKE_EVERY: Duration = Duration::from_secs(2);
 const PING_EVERY: Duration = Duration::from_secs(10);
 const PING_TIMEOUT: Duration = Duration::from_secs(20);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
@@ -52,6 +54,14 @@ struct State {
     pairing: Option<PairingCode>,
     port: Option<u16>,
     problem: Option<String>,
+    intake_problem: Option<String>,
+}
+
+impl State {
+    /// The user's file behind an entry that is about to be removed.
+    fn file_to_discard(&self, id: &str) -> Option<PathBuf> {
+        self.store.config.intake.delete_on_remove.then(|| self.store.unchanged_original(id)).flatten()
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -74,6 +84,8 @@ pub struct Snapshot {
     pub addresses: Vec<String>,
     pub open_with: Option<App>,
     pub save_folder: Option<PathBuf>,
+    pub intake: Intake,
+    pub intake_problem: Option<String>,
     pub port: Option<u16>,
     pub problem: Option<String>,
 }
@@ -97,6 +109,7 @@ impl Engine {
                 pairing: None,
                 port: None,
                 problem: None,
+                intake_problem: None,
             }),
             changed: watch::channel(0).0,
             opener,
@@ -139,6 +152,7 @@ impl Engine {
             Role::Sender => Some(tokio::spawn(async move {
                 let mut set = JoinSet::new();
                 set.spawn(me.clone().browse_loop());
+                set.spawn(me.clone().intake_loop());
                 set.spawn(me.sender_loop());
                 while set.join_next().await.is_some() {}
             })),
@@ -181,6 +195,8 @@ impl Engine {
             addresses,
             open_with: c.open_with.clone(),
             save_folder: c.save_folder.clone(),
+            intake: c.intake.clone(),
+            intake_problem: st.intake_problem.clone(),
             port: st.port,
             problem: st.problem.clone(),
         }
@@ -197,6 +213,13 @@ impl Engine {
                 return Ok(());
             }
             st.store.switch_role(role)?;
+            // Files that arrived while this was a server aren't meant for sending.
+            if role == Role::Sender {
+                if let Some(folder) = st.store.config.intake.watched().map(PathBuf::from) {
+                    st.store.seen = Seen::start(&folder).unwrap_or_default();
+                    st.store.save_seen()?;
+                }
+            }
         }
         self.start();
         Ok(())
@@ -244,6 +267,17 @@ impl Engine {
         if self.role() == Role::Receiver {
             return self.clicked_on_receiver(link);
         }
+        let file = file_from_os_argument(arg).ok().filter(|f| self.state().store.config.intake.covers(f));
+        if let Some(file) = &file {
+            let mut st = self.state();
+            st.store.seen.add_file(file);
+            st.store.save_seen()?;
+        }
+        self.add(link, file)
+    }
+
+    /// `original` is the user's file, if it's in the watched folder.
+    fn add(&self, link: Link, original: Option<PathBuf>) -> Result<()> {
         let mut st = self.state();
         // A double click shouldn't send the same thing twice.
         let same = |i: &Item| match &link {
@@ -254,16 +288,125 @@ impl Engine {
                     && std::fs::read(st.store.file(&i.id)).is_ok_and(|b| b == *bytes)
             }
         };
-        let recent = now_ms().saturating_sub(3000);
+        // A browser may open a download that we also find in the folder.
+        let window = if original.is_some() { 30_000 } else { 3000 };
+        let recent = now_ms().saturating_sub(window);
         let queued = |i: &Item| i.status == Status::Waiting || i.created_at > recent;
-        if st.store.queue.items.iter().any(|i| queued(i) && same(i)) {
-            return Ok(());
+        let known = st.store.queue.items.iter().find(|i| queued(i) && same(i)).map(|i| i.id.clone());
+        let id = match known {
+            Some(id) => id,
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
+                st.store.add(id.clone(), link, now_ms(), Status::Waiting, None)?;
+                id
+            }
+        };
+        let mut discard = None;
+        if original.is_some() {
+            if st.store.config.intake.delete_on_add {
+                discard = original;
+            } else if let Some(item) = st.store.item_mut(&id) {
+                item.original = original;
+                st.store.save_queue()?;
+            }
         }
-        let id = uuid::Uuid::new_v4().to_string();
-        st.store.add(id, link, now_ms(), Status::Waiting, None)?;
+        drop(st);
+        self.discard(discard);
+        self.bump();
+        Ok(())
+    }
+
+    /// Deletes files of the user's, which they turned on in the settings.
+    fn discard(&self, files: impl IntoIterator<Item = PathBuf>) {
+        for file in files {
+            if let Err(e) = self.opener.discard(&file) {
+                log::warn!("{}: {e:#}", file.display());
+                self.state().intake_problem = Some(format!("Couldn't delete {}: {e:#}", file.display()));
+            }
+        }
+    }
+
+    /// Client: which folder to take new .torrent files from, if any.
+    pub fn set_intake(&self, intake: Intake) -> Result<()> {
+        let old = self.state().store.config.intake.clone();
+        // Looking may take a while, or ask the user for permission on macOS.
+        let start = match intake.watched() {
+            Some(folder) if old.watched() != Some(folder) => Some(Seen::start(folder)?),
+            _ => None,
+        };
+        let mut st = self.state();
+        if let Some(seen) = start {
+            st.store.seen = seen;
+            st.store.save_seen()?;
+        }
+        st.store.config.intake = intake;
+        st.intake_problem = None;
+        st.store.save_config()?;
         drop(st);
         self.bump();
         Ok(())
+    }
+
+    async fn intake_loop(self: Arc<Self>) {
+        let mut before = Listing::new();
+        loop {
+            let me = self.clone();
+            let last = std::mem::take(&mut before);
+            before = tokio::task::spawn_blocking(move || me.look_for_files(&last)).await.unwrap_or_default();
+            tokio::time::sleep(INTAKE_EVERY).await;
+        }
+    }
+
+    fn look_for_files(&self, before: &Listing) -> Listing {
+        let Some(folder) = self.state().store.config.intake.watched().map(PathBuf::from) else {
+            return Listing::new();
+        };
+        let listed = intake::list(&folder);
+        let mut st = self.state();
+        // The settings may have changed while we were looking.
+        if st.store.config.intake.watched() != Some(&folder) {
+            return Listing::new();
+        }
+        let now = match listed {
+            Ok(now) => now,
+            Err(e) => {
+                let problem = Some(format!("{e:#}"));
+                if st.intake_problem != problem {
+                    st.intake_problem = problem;
+                    drop(st);
+                    self.bump();
+                }
+                return Listing::new();
+            }
+        };
+        if st.intake_problem.as_ref().is_some_and(|p| p.starts_with(intake::CANT_LOOK)) {
+            st.intake_problem = None;
+            self.bump();
+        }
+        if !st.store.seen.is_for(&folder) {
+            // The record is missing, so there's no telling what is new.
+            st.store.seen = Seen::from_listing(&folder, now.clone());
+        }
+        let (ready, mut save) = st.store.seen.new_files(before, &now);
+        drop(st);
+        for (name, stamp) in ready {
+            let file = folder.join(&name);
+            // Still locked by a browser or a virus scanner: next time.
+            let Ok(bytes) = std::fs::read(&file) else { continue };
+            self.state().store.seen.add(&name, stamp);
+            save = true;
+            let added = Link::torrent(bytes).and_then(|link| self.add(link, Some(file)));
+            if let Err(e) = added {
+                // Looked at again if it changes.
+                log::info!("skipped {name}: {e:#}");
+            }
+        }
+        if save {
+            if let Err(e) = self.state().store.save_seen() {
+                log::warn!("{e:#}");
+            }
+        }
+        now
     }
 
     /// On the receiver, a link reaches us only if we are the default app there.
@@ -307,7 +450,9 @@ impl Engine {
 
     pub fn delete(&self, ids: &[String]) -> Result<()> {
         let mut st = self.state();
+        let mut discard = vec![];
         for id in ids {
+            discard.extend(st.file_to_discard(id));
             let Some(item) = st.store.remove(id) else { continue };
             // Only a computer that may have the item needs to hear about it.
             if let Some(peer) = item.peer.filter(|p| st.store.config.peers.iter().any(|x| x.key == *p)) {
@@ -316,6 +461,7 @@ impl Engine {
         }
         st.store.save_queue()?;
         drop(st);
+        self.discard(discard);
         self.bump();
         Ok(())
     }
@@ -857,12 +1003,14 @@ impl Engine {
         let mut st = self.state();
         ensure!(st.store.config.role == role, "This computer switched roles");
         let owned = |st: &State, id: &str| st.store.item(id).is_some_and(|i| i.peer.as_deref() == Some(peer));
+        let mut discard = None;
         let failed = |id: String, error: String| Msg::Status { id, status: Status::Failed, error: Some(error) };
         let reply = match (role, msg) {
             (_, Msg::Ping) => return Ok(Some(Msg::Pong)),
             (_, Msg::Pong) => return Ok(None),
             (_, Msg::Delete { id }) => {
                 if owned(&st, &id) {
+                    discard = st.file_to_discard(&id);
                     st.store.remove(&id);
                     st.store.save_queue()?;
                 }
@@ -919,6 +1067,7 @@ impl Engine {
             _ => bail!("Unexpected message"),
         };
         drop(st);
+        self.discard(discard);
         self.bump();
         Ok(reply)
     }

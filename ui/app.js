@@ -3,12 +3,13 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 let snap = null;
-let system = { default_magnet: false, default_torrent: false, autostart: false, own_size: false, os: "" };
-let view = "queue";
+let system = { default_magnet: false, default_torrent: false, autostart: false, notifications: true, own_size: false, os: "" };
+let view = "queue"; // or "settings" or "news"
+let changes = ""; // CHANGELOG.md, once asked for
 let pairingWith = null; // address list being paired with
 let pairingNow = false;
 let finishInSettings = false;
-let update = { current: "", available: null, supported: false, auto: false, installing: false };
+let update = { current: "", available: null, supported: false, auto: false, installing: false, news: false };
 
 const STATUS = {
   sender: { waiting: "Waiting for the server", sending: "Sending", received: "Sent, opening", opened: "Opened on the server", failed: "Failed" },
@@ -58,7 +59,7 @@ function render() {
   document.querySelectorAll("input[id]").forEach((i) => { kept[i.id] = i.value; });
   const focus = active && active.id ? [active.id, active.selectionStart, active.selectionEnd] : null;
 
-  const page = snap.role === "unset" ? chooseRole() : view === "settings" ? settings() : queue();
+  const page = snap.role === "unset" ? chooseRole() : view === "settings" ? settings() : view === "news" ? news() : queue();
   document.getElementById("app").replaceChildren(...page.flat().filter(Boolean));
 
   for (const [id, value] of Object.entries(kept)) {
@@ -116,8 +117,10 @@ function queue() {
   return [
     logo(),
     el("div", { class: "mode" }, el("strong", {}, sender ? "Client" : "Server"), sender ? "Sends links to the server" : "Opens links from the client"),
-    header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
+    header(sender ? "Links to send" : "Received links", button("Settings", showSettings)),
     updateBanner(),
+    newsBanner(),
+    snap.intake_problem && sender && el("section", { class: "problem" }, snap.intake_problem),
     snap.problem && el("section", { class: "problem" }, snap.problem),
     !paired || snap.pairing_code ? (sender ? pairSender() : pairReceiver()) : null,
     paired && todo(),
@@ -145,7 +148,10 @@ function itemRow(i) {
     snap.role === "sender"
       ? el("div", { class: "links" }, retry, button("Open here", () => call("open_here", { id: i.id }), "link", { "aria-label": `Open ${i.name} on this computer` }))
       : retry,
-    button("Remove", () => call("delete", { ids: [i.id] }), "link", { "aria-label": `Remove ${i.name}` }));
+    button("Remove", () => call("delete", { ids: [i.id] }), "link", {
+      "aria-label": `Remove ${i.name}`,
+      title: i.original && snap.intake.delete_on_remove ? `Also deletes ${i.original}` : "",
+    }));
 }
 
 function addForm() {
@@ -168,6 +174,38 @@ function updateBanner() {
     el("div", { class: "grow" }, el("h2", {}, `Version ${update.available} is available`),
       el("div", { class: "soft" }, updateText())),
     updateButton()));
+}
+
+function newsBanner() {
+  if (!update.news || update.available) return null;
+  return el("section", {}, el("div", { class: "row" },
+    el("h2", { class: "grow" }, `Link Relay is now version ${update.current}`),
+    button("Dismiss", () => call("seen_news"), "link"),
+    button("What's new", showNews)));
+}
+
+function showSettings() {
+  view = "settings";
+  refreshSystem();
+  render();
+}
+
+async function showNews() {
+  changes = (await call("changelog")) || "";
+  view = "news";
+  render();
+  scrollTo(0, 0);
+  call("seen_news");
+}
+
+// Shows the headings and lists that CHANGELOG.md is made of.
+function news() {
+  const versions = changes.split(/^## /m).slice(1).map((part) => {
+    const [title, ...lines] = part.trim().split("\n");
+    const points = lines.filter((l) => l.startsWith("- ")).map((l) => el("li", {}, l.slice(2).replace(/\*/g, "")));
+    return el("section", {}, el("h2", {}, title), el("ul", {}, points));
+  });
+  return [header("What's new", button("Done", () => { view = "queue"; render(); })), ...versions];
 }
 
 function updateText() {
@@ -293,8 +331,11 @@ function settings() {
       !sender && setting("Save .torrent files to", snap.save_folder || "Not saved. Files are only passed to your torrent app.",
         snap.save_folder && button("Don't save", () => call("clear_folder")), button("Choose folder", () => call("pick_folder"))),
       setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart))),
+      setting("Notifications", system.notifications ? "Shown when links are opened, waiting or failed, unless you're looking at this window." : "Off",
+        button(system.notifications ? "Turn off" : "Turn on", async () => { await call("set_notifications", { on: !system.notifications }); refreshSystem(); })),
       system.own_size && setting("Window size", "You chose it. It can also follow what's on the page.",
         button("Fit to page", async () => { await call("follow_page"); refreshSystem(); }))),
+    sender && watching(setting),
     el("section", {},
       el("h2", {}, sender ? "Server" : "Clients"),
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
@@ -311,6 +352,26 @@ function settings() {
   ];
 }
 
+// Sending new .torrent files from a folder on the client.
+function watching(setting) {
+  const now = snap.intake;
+  const change = async (part) => { await call("set_intake", { intake: { ...now, ...part } }); render(); };
+  const tick = (key, label, disabled) => el("label", { class: "option" + (disabled ? " soft" : "") },
+    el("input", { type: "checkbox", checked: now[key], disabled, onchange: (e) => change({ [key]: e.target.checked }) }), label);
+  const toggle = button(now.on ? "Turn off" : "Turn on", () => change({ on: !now.on }), "", { "aria-label": `${now.on ? "Turn off" : "Turn on"} sending new .torrent files` });
+  return el("section", {},
+    setting("Send new .torrent files by itself", now.on
+      ? "Files that were already in the folder are left alone."
+      : "Watches a folder, such as Downloads, so you don't have to open each file.", toggle),
+    now.on && setting("Folder to watch", now.folder, button("Choose folder", () => call("pick_intake_folder"))),
+    now.on && el("div", { class: "row" }, el("div", { class: "grow" },
+      el("h2", {}, "Clean up"),
+      tick("delete_on_add", "Delete the file once it's in the list"),
+      tick("delete_on_remove", "Delete the file when I remove it from the list", now.delete_on_add),
+      el("div", { class: "soft path" }, `Deleted files go to the ${system.os === "windows" ? "Recycle Bin" : "Trash"}. Link Relay keeps its own copy until you remove it from the list.`))),
+    snap.intake_problem && el("div", { class: "status failed" }, snap.intake_problem));
+}
+
 function about() {
   const auto = el("label", { class: "tick" },
     el("input", { type: "checkbox", checked: update.auto, onchange: (e) => call("set_auto_update", { on: e.target.checked }) }), "Auto update");
@@ -322,7 +383,8 @@ function about() {
       el("div", { class: "grow" },
         el("strong", {}, `Link Relay ${update.current}`),
         update.available && el("div", {}, `Version ${update.available} is available. ${updateText()}`),
-        el("div", { class: "soft credit" }, "Created by Claude, prompted by Gergith. December 2026.")),
+        el("div", { class: "soft credit" }, "Created by Claude, prompted by Gergith. December 2026."),
+        el("div", { class: "inline" }, button("What's new", showNews, "link"), button("GitHub page", () => call("open_project_page"), "link"))),
       action));
 }
 
@@ -365,10 +427,14 @@ async function start() {
     const paths = e.payload.paths.filter((p) => p.toLowerCase().endsWith(".torrent"));
     if (snap && snap.role === "sender" && paths.length) call("add_files", { paths });
   });
+  // The tray menu can ask for a page, also before this window existed.
+  const showWanted = async () => { if ((await invoke("wanted_page")) === "settings" && snap.role !== "unset") showSettings(); };
   snap = await invoke("snapshot");
   update = await invoke("update_status");
   render();
   refreshSystem();
+  await listen("wanted", showWanted);
+  await showWanted();
   // The window follows the height of the page until the user resizes it.
   new ResizeObserver(([page]) => {
     invoke("page_height", { height: Math.ceil(page.borderBoxSize[0].blockSize) });

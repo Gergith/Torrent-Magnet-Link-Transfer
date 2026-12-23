@@ -1,6 +1,7 @@
 //! What is kept on disk: this computer's identity and settings, the queue, and
 //! copies of queued .torrent files.
 
+use crate::intake::{Intake, Seen};
 use crate::link::{safe_file_stem, Link};
 use crate::opener::App;
 use crate::secure;
@@ -54,6 +55,9 @@ pub struct Item {
     pub peer: Option<String>,
     /// Where the receiver saved the .torrent file, if a folder is set.
     pub saved_to: Option<PathBuf>,
+    /// The user's own file, if it came from the watched folder and is still there.
+    #[serde(default)]
+    pub original: Option<PathBuf>,
     /// The sender has asked for this to be opened again.
     #[serde(default)]
     pub reopen: bool,
@@ -92,6 +96,8 @@ pub struct Config {
     pub open_with: Option<App>,
     #[serde(default)]
     pub save_folder: Option<PathBuf>,
+    #[serde(default)]
+    pub intake: Intake,
 }
 
 impl Config {
@@ -117,6 +123,7 @@ pub struct Store {
     dir: PathBuf,
     pub config: Config,
     pub queue: Queue,
+    pub seen: Seen,
 }
 
 /// Short public name for a key, used in network discovery.
@@ -144,6 +151,7 @@ impl Store {
                     parked_peers: vec![],
                     open_with: None,
                     save_folder: None,
+                    intake: Intake::default(),
                 }
             }
         };
@@ -153,7 +161,8 @@ impl Store {
                 item.status = Status::Waiting;
             }
         }
-        let store = Store { dir: dir.to_path_buf(), config, queue };
+        let seen = load(&dir.join("seen.json")).unwrap_or_default().unwrap_or_default();
+        let store = Store { dir: dir.to_path_buf(), config, queue, seen };
         store.save_config()?;
         Ok(store)
     }
@@ -181,6 +190,17 @@ impl Store {
 
     pub fn save_queue(&self) -> Result<()> {
         save(&self.dir.join("queue.json"), &self.queue)
+    }
+
+    pub fn save_seen(&self) -> Result<()> {
+        save(&self.dir.join("seen.json"), &self.seen)
+    }
+
+    /// The user's file behind an entry, if it's still the same file.
+    pub fn unchanged_original(&self, id: &str) -> Option<PathBuf> {
+        let original = self.item(id)?.original.clone()?;
+        let same = fs::read(&original).ok()? == fs::read(self.file(id)).ok()?;
+        same.then_some(original)
     }
 
     pub fn item(&self, id: &str) -> Option<&Item> {
@@ -214,6 +234,7 @@ impl Store {
             error: None,
             peer,
             saved_to: None,
+            original: None,
             reopen: false,
             rev: 1,
         });
