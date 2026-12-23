@@ -61,9 +61,9 @@ Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
 ### Release a version
 
 1. Change `version` in the root `Cargo.toml` and commit it to `main`.
-2. Push a matching tag, such as `v0.4.0`.
+2. Open the [Release workflow](../../actions/workflows/release.yml) and press *Run workflow*.
 
-The Release workflow builds, tries and signs the installers, then publishes them. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
+It builds, tries and signs the installers, then publishes them. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
 
 ## License
 

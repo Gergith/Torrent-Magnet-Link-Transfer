@@ -1,16 +1,35 @@
 name: Release
 
-# Push a tag such as v0.4.0 to publish that version. Running copies of the app
-# offer it within a few hours.
+# Press "Run workflow" on main to publish the version in Cargo.toml. Running
+# copies of the app offer it within a few hours.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Stops early instead of after a long build.
+  version:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      tag: ${{ steps.read.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::$tag is already published. Raise the version in Cargo.toml first."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    needs: version
     uses: ./.github/workflows/build.yml
     with:
       signed: true
@@ -19,7 +38,7 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -29,8 +48,11 @@ jobs:
         with:
           path: built
       - name: Name the files and describe the update
-        run: scripts/prepare-release.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" built release
-      - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes --title "Link Relay ${GITHUB_REF_NAME#v}"
+        run: scripts/prepare-release.sh "$TAG" "$GITHUB_REPOSITORY" built release
         env:
+          TAG: ${{ needs.version.outputs.tag }}
+      - name: Publish
+        run: gh release create "$TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "Link Relay ${TAG#v}"
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
