@@ -1,11 +1,11 @@
 //! What the window can ask for. Errors come back as text to show.
 
-use crate::{defaults, updates};
+use crate::{defaults, size, updates};
 use linkrelay_core::{opener::split_options, App, Engine, Role, Snapshot};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
@@ -180,6 +180,8 @@ pub struct SystemStatus {
     default_magnet: bool,
     default_torrent: bool,
     autostart: bool,
+    /// The user picked the window size.
+    own_size: bool,
     os: &'static str,
 }
 
@@ -190,6 +192,7 @@ pub async fn system_status(app: AppHandle) -> SystemStatus {
         default_magnet,
         default_torrent,
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        own_size: app.state::<size::WindowSize>().chosen(),
         os: std::env::consts::OS,
     }
 }
@@ -226,4 +229,14 @@ pub async fn install_update(app: AppHandle) -> Res {
 #[tauri::command]
 pub async fn set_auto_update(app: AppHandle, on: bool) -> Res {
     updates::set_auto(&app, on).map_err(text)
+}
+
+#[tauri::command]
+pub async fn page_height(window: WebviewWindow, height: f64) {
+    size::page_changed(&window, height);
+}
+
+#[tauri::command]
+pub async fn follow_page(window: WebviewWindow) {
+    size::follow_page(&window);
 }

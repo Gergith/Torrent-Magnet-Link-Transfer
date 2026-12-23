@@ -3,7 +3,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 let snap = null;
-let system = { default_magnet: false, default_torrent: false, autostart: false, os: "" };
+let system = { default_magnet: false, default_torrent: false, autostart: false, own_size: false, os: "" };
 let view = "queue";
 let pairingWith = null; // address list being paired with
 let pairingNow = false;
@@ -292,7 +292,9 @@ function settings() {
       snap.open_with && system.os !== "macos" && appOptions(),
       !sender && setting("Save .torrent files to", snap.save_folder || "Not saved. Files are only passed to your torrent app.",
         snap.save_folder && button("Don't save", () => call("clear_folder")), button("Choose folder", () => call("pick_folder"))),
-      setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart)))),
+      setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart))),
+      system.own_size && setting("Window size", "You chose it. It can also follow what's on the page.",
+        button("Fit to page", async () => { await call("follow_page"); refreshSystem(); }))),
     el("section", {},
       el("h2", {}, sender ? "Server" : "Clients"),
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
@@ -367,6 +369,10 @@ async function start() {
   update = await invoke("update_status");
   render();
   refreshSystem();
+  // The window follows the height of the page until the user resizes it.
+  new ResizeObserver(([page]) => {
+    invoke("page_height", { height: Math.ceil(page.borderBoxSize[0].blockSize) });
+  }).observe(document.getElementById("app"));
   // Defaults can change in the system settings while we're in the background.
   window.addEventListener("focus", refreshSystem);
 }

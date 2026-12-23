@@ -2,6 +2,7 @@
 
 mod commands;
 mod defaults;
+mod size;
 mod updates;
 
 use linkrelay_core::{engine::DEFAULT_PORT, link::looks_like_link, DefaultAppOpener, Engine, Role};
@@ -61,6 +62,8 @@ fn main() {
             commands::check_update,
             commands::install_update,
             commands::set_auto_update,
+            commands::page_height,
+            commands::follow_page,
         ])
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
@@ -77,6 +80,11 @@ fn main() {
             }
         }
         RunEvent::WindowEvent { event: tauri::WindowEvent::Destroyed, .. } => set_in_app_switcher(_app, false),
+        RunEvent::WindowEvent { label, event: tauri::WindowEvent::Resized(size), .. } => {
+            if let Some(window) = _app.get_webview_window(&label) {
+                size::resized(&window, size.to_logical(window.scale_factor().unwrap_or(1.0)));
+            }
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(_app),
         _ => {}
@@ -96,6 +104,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let current = app.package_info().version.to_string();
     let (updates, updated) = updates::Updates::load(dir.join("updates.json"), &current);
     app.manage(updates);
+    app.manage(size::WindowSize::load(dir.join("window.json")));
 
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut got_link = receive_args(app, std::env::args().skip(1), &cwd);
@@ -219,11 +228,12 @@ fn open_window(app: &AppHandle, focus: bool) {
     // Windows deadlocks if a window is created from inside some event handlers.
     std::thread::spawn(move || {
         let role = app.try_state::<Arc<Engine>>().map_or(Role::Unset, |e| e.role());
+        let opening = app.state::<size::WindowSize>().opening();
         let builder = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default());
         let built = builder.icon(icons(role).1).and_then(|b| {
             b.title(format!("Link Relay {}", app.package_info().version))
-                .inner_size(600.0, 720.0)
-                .min_inner_size(420.0, 460.0)
+                .inner_size(opening.width, opening.height)
+                .min_inner_size(size::MIN_WIDTH, size::MIN_HEIGHT)
                 .focused(focus)
                 .build()
         });

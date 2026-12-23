@@ -8,7 +8,7 @@ Link Relay is young, and it was written by Claude, an AI, with Gergith directing
 
 ✅ means it worked. A dash means nobody has tried it that way yet.
 
-Last updated for version 0.5.1.
+Last updated for version 0.5.2.
 
 ## Systems
 
@@ -48,6 +48,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |
 | Updating automatically | – | ✅ Linux | – |
+| Window that fits its contents | – | ✅ Linux | – |
 | Refusing an update that was tampered with | – | ✅ Linux | – |
 | Handing links to qBittorrent by command (headless) | – | ✅ | ✅ |
 | Handing links to qBittorrent by watched folder (headless) | – | ✅ | ✅ |
