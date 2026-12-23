@@ -5,12 +5,21 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml runs this same build with signing on.
+  workflow_call:
+    inputs:
+      signed:
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +62,10 @@ jobs:
       - name: Test
         run: cargo test -p linkrelay-core --locked
       - name: Build installer
-        run: npm run tauri -- build ${{ matrix.args }}
+        run: npm run tauri -- build ${{ matrix.args }} ${{ inputs.signed && '--config src-tauri/tauri.release.conf.json' || '' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # Installs what was built, sends it a link the way the system would, and
       # looks for that link in the queue.
       - name: Try the Windows installer
@@ -112,4 +124,15 @@ jobs:
         with:
           name: link-relay-${{ steps.app.outputs.version }}-${{ matrix.name }}
           path: ${{ matrix.bundle }}
+          if-no-files-found: error
+      - name: Keep the signed update files
+        if: inputs.signed
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-${{ matrix.name }}
+          path: |
+            target/release/bundle/nsis/*.sig
+            target/release/bundle/appimage/*.sig
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error

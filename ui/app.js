@@ -7,6 +7,8 @@ let system = { default_magnet: false, default_torrent: false, autostart: false, 
 let view = "queue";
 let pairingWith = null; // address list being paired with
 let finishInSettings = false;
+let update = { current: "", available: null, supported: false };
+let updating = false;
 
 const STATUS = {
   sender: { waiting: "Waiting for the other computer", sending: "Sending", received: "Sent, opening", opened: "Opened on the other computer", failed: "Failed" },
@@ -100,6 +102,7 @@ function queue() {
   const done = snap.items.filter((i) => i.status === "opened").map((i) => i.id);
   return [
     header(sender ? "Links to send" : "Received links", button("Settings", () => { view = "settings"; refreshSystem(); render(); })),
+    updateBanner(),
     snap.problem && el("section", { class: "problem" }, snap.problem),
     !paired || snap.pairing_code ? (sender ? pairSender() : pairReceiver()) : null,
     paired && todo(),
@@ -140,6 +143,30 @@ function addForm() {
       el("input", { id: "paste", type: "text", placeholder: "magnet:?xt=…", "aria-label": "Magnet link", autocomplete: "off", spellcheck: false }),
       el("button", { class: "main", type: "submit" }, "Add")),
     el("div", { class: "form" }, button("Choose .torrent files", () => call("pick_torrents"))));
+}
+
+function updateBanner() {
+  if (!update.available) return null;
+  return el("section", {}, el("div", { class: "row" },
+    el("div", { class: "grow" }, el("h2", {}, `Version ${update.available} is available`),
+      el("div", { class: "soft" }, updating ? "Downloading. Link Relay restarts when it's done." : "Link Relay restarts to install it. Your list and pairing stay.")),
+    button(updating ? "Updating…" : "Update now", installUpdate, "main", { disabled: updating })));
+}
+
+async function installUpdate() {
+  updating = true;
+  render();
+  await call("install_update");
+  updating = false; // only reached if it failed
+  render();
+}
+
+async function checkUpdate() {
+  const now = await call("check_update");
+  if (!now) return;
+  update = now;
+  if (!now.available) notice("You have the latest version.");
+  render();
 }
 
 // Remaining setup, shown only while something is missing.
@@ -243,6 +270,8 @@ function settings() {
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
       snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Remove", () => call("unpair", { key: p.key }), "link"))),
       !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
+    updateBanner(),
+    el("section", {}, setting("Version", update.current, update.supported && !update.available && button("Check for updates", checkUpdate))),
     el("section", {}, setting("What this computer does", sender ? "Sends links" : "Receives and opens links",
       button(sender ? "Switch to receiving" : "Switch to sending", async () => {
         await call("set_role", { role: sender ? "receiver" : "sender" });
@@ -282,6 +311,7 @@ async function refreshSystem() {
 
 async function start() {
   await listen("changed", (e) => { snap = e.payload; render(); });
+  await listen("update", (e) => { update = e.payload; render(); });
   await listen("notice", (e) => notice(e.payload));
   await listen("tauri://drag-enter", () => document.body.classList.add("dropping"));
   await listen("tauri://drag-leave", () => document.body.classList.remove("dropping"));
@@ -291,6 +321,7 @@ async function start() {
     if (snap && snap.role === "sender" && paths.length) call("add_files", { paths });
   });
   snap = await invoke("snapshot");
+  update = await invoke("update_status");
   render();
   refreshSystem();
   // Defaults can change in the system settings while we're in the background.

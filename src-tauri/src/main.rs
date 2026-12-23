@@ -2,6 +2,7 @@
 
 mod commands;
 mod defaults;
+mod updates;
 
 use linkrelay_core::{engine::DEFAULT_PORT, link::looks_like_link, DefaultAppOpener, Engine, Role};
 use std::path::{Path, PathBuf};
@@ -32,7 +33,9 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Early::default())
+        .manage(updates::Found::default())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::set_role,
@@ -54,6 +57,9 @@ fn main() {
             commands::system_status,
             commands::make_default,
             commands::set_autostart,
+            commands::update_status,
+            commands::check_update,
+            commands::install_update,
         ])
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
@@ -104,6 +110,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
 
     let runner = engine.clone();
     tauri::async_runtime::spawn(async move { runner.start() });
+    tauri::async_runtime::spawn(updates::check_regularly(app.clone()));
     tauri::async_runtime::spawn(forward_changes(app.clone(), engine.clone()));
 
     let hidden = std::env::args().any(|a| a == HIDDEN);
@@ -147,14 +154,18 @@ fn receive(app: &AppHandle, link: &str) {
     if let Err(e) = engine.handle_os_argument(link) {
         log::warn!("{e:#}");
         // The click would otherwise vanish without a trace.
-        show_window(app);
-        let app = app.clone();
-        let message = format!("{e:#}");
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(800)).await;
-            let _ = app.emit("notice", message);
-        });
+        show_notice(app, format!("{e:#}"));
     }
+}
+
+/// Opens the window with a message in it.
+fn show_notice(app: &AppHandle, message: String) {
+    show_window(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let _ = app.emit("notice", message);
+    });
 }
 
 /// The tray and window pictures: into the monitor when sending, out of it when
@@ -213,15 +224,37 @@ pub fn show_window(app: &AppHandle) {
     });
 }
 
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let menu = Menu::with_items(app, &[&item("open", "Open Link Relay")?])?;
+    if let Some(version) = updates::available(app) {
+        menu.append(&item("update", &format!("Update to version {version}"))?)?;
+    }
+    menu.append(&item("quit", "Quit")?)?;
+    Ok(menu)
+}
+
+fn refresh_tray_menu(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("tray"), tray_menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Link Relay", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("tray")
         .tooltip("Link Relay")
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&tray_menu(app)?)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, e| match e.id.as_ref() {
             "open" => show_window(app),
+            "update" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = updates::install(&app).await {
+                        show_notice(&app, format!("Couldn't install the update: {e:#}"));
+                    }
+                });
+            }
             "quit" => app.exit(0),
             _ => {}
         })

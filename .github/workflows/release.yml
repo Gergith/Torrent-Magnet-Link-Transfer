@@ -1,0 +1,36 @@
+name: Release
+
+# Push a tag such as v0.4.0 to publish that version. Running copies of the app
+# offer it within a few hours.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      signed: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+      - name: Name the files and describe the update
+        run: scripts/prepare-release.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" built release
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes --title "Link Relay ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

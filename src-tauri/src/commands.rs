@@ -1,6 +1,6 @@
 //! What the window can ask for. Errors come back as text to show.
 
-use crate::defaults;
+use crate::{defaults, updates};
 use linkrelay_core::{opener::split_options, App, Engine, Role, Snapshot};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -181,4 +181,20 @@ pub async fn set_autostart(app: AppHandle, on: bool) -> Res {
     let auto = app.autolaunch();
     let result = if on { auto.enable() } else { auto.disable() };
     result.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn update_status(app: AppHandle) -> updates::UpdateStatus {
+    updates::status(&app)
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Res<updates::UpdateStatus> {
+    updates::check(&app).await.map_err(|e| format!("Couldn't check for updates: {e:#}"))?;
+    Ok(updates::status(&app))
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Res {
+    updates::install(&app).await.map_err(|e| format!("Couldn't install the update: {e:#}"))
 }

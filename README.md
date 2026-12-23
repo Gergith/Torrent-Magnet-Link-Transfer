@@ -11,12 +11,16 @@ If the other computer isn't reachable, links wait in the queue and are sent when
 
 ## Install
 
-Download the installer for your system from the latest [Build run](../../actions/workflows/build.yml) (under Artifacts).
+Download the installer for your system from [Releases](../../releases/latest).
 
 The installers aren't signed with a paid developer certificate, so both systems warn the first time:
 
 - **Windows**: in the SmartScreen window choose *More info*, then *Run anyway*. When the firewall asks, allow Link Relay on private networks.
 - **macOS**: drag the app to Applications, then right-click it and choose *Open*. On macOS 15 or later, open it once and then allow it in System Settings > Privacy & Security.
+
+### Updates
+
+Link Relay looks for a new version on this page's releases every few hours, and tells you when there is one. It installs only when you press *Update now*. Updates are signed, and one with a wrong signature is refused. The Linux .deb doesn't update itself; the AppImage does.
 
 ## Set up
 
@@ -53,3 +57,14 @@ cargo test -p linkrelay-core
 ```
 
 Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
+
+### Release a version
+
+1. Change `version` in the root `Cargo.toml` and commit it to `main`.
+2. Push a matching tag, such as `v0.4.0`.
+
+The Release workflow builds, tries and signs the installers, then publishes them. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.
+
+## License
+
+[MIT](LICENSE)
