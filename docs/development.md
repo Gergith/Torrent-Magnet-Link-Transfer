@@ -29,7 +29,7 @@ Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
 ## Release a version
 
 1. Run `scripts/set-version.sh 1.2.3`. It changes the version and redraws the README pictures, which show it. Drawing them needs [Playwright](https://playwright.dev) with Chromium.
-2. Commit the result to `main`.
+2. Update [testing.md](testing.md) with anything newly tested, then commit it all to `main`.
 3. Open the [Release workflow](../../../actions/workflows/release.yml) and press *Run workflow*.
 
 It builds, tries and signs the installers, then publishes them, along with the server programs and the Docker image. It needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If that key is lost, installed copies can no longer update themselves.

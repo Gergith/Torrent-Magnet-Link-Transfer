@@ -87,6 +87,12 @@ Yes, in Settings. It remembers its pairing and list for each, until you press *F
 **What happens when I remove a link from the list?**
 It disappears from both lists. The torrent in your torrent app stays, and so does a .torrent file saved to your folder.
 
+## What has been tested
+
+A person uses it with a client on macOS Monterey and a server on Windows 10 with qBittorrent. Claude has tested it on Linux, including the headless server and Docker, and automatic tests run before every release. Some combinations haven't been tried yet, such as a server on macOS or on a NAS.
+
+[See the full chart](docs/testing.md) of what has been tested, how, and by whom.
+
 ## More
 
 - [Run it on a headless server, in Docker or on a NAS](docs/server.md)
