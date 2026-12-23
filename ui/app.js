@@ -284,11 +284,11 @@ function settings() {
     el("section", {},
       el("h2", {}, sender ? "Receiving computer" : "Sending computers"),
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
-      snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Remove", () => call("unpair", { key: p.key }), "link"))),
+      snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Forget", () => call("unpair", { key: p.key }), "link", { "aria-label": `Forget ${p.name}` }))),
       !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
     el("section", {}, el("div", { class: "row" }, roleImage(snap.role),
       el("div", { class: "grow" }, el("h2", {}, sender ? "This computer is the client" : "This computer is the server"),
-        el("div", { class: "soft" }, `${sender ? "It sends links to your other computer." : "It opens links from your other computer."} Switching removes the pairing.`)),
+        el("div", { class: "soft" }, `${sender ? "It sends links to your other computer." : "It opens links from your other computer."} If you switch, it remembers the pairing and list for when you switch back.`)),
       button(sender ? "Switch to server" : "Switch to client", async () => {
         await call("set_role", { role: sender ? "receiver" : "sender" });
         view = "queue";

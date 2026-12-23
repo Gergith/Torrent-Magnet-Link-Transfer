@@ -220,3 +220,39 @@ async fn receiver_that_is_its_own_default_app_does_not_loop() {
     until("reported", || status(&tx) == [Status::Failed]).await;
     assert_eq!(rx.app.opened.lock().unwrap().len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_role_remembers_its_pairing_and_list() {
+    let (tx, rx) = paired(0).await;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    until("opened", || status(&tx) == [Status::Opened]).await;
+
+    // The sender becomes a receiver for a while.
+    tx.engine.set_role(Role::Receiver).unwrap();
+    until("gone", || !online(&rx)).await;
+    assert!(tx.engine.snapshot().peers.is_empty());
+    assert!(status(&tx).is_empty(), "links it sent are not links it received");
+    let third = pc(Role::Sender, 0);
+    let code = tx.engine.open_pairing().unwrap();
+    third.engine.pair(&addr(&tx).await, &code).await.unwrap();
+    third.engine.handle_os_argument(MAGNET).unwrap();
+    until("opened here", || status(&tx) == [Status::Opened]).await;
+    assert_eq!(tx.app.opened.lock().unwrap().len(), 1);
+
+    // Back again: connected without a code, with its own list.
+    tx.engine.set_role(Role::Sender).unwrap();
+    until("connected again", || online(&tx) && online(&rx)).await;
+    assert_eq!(tx.engine.snapshot().peers[0].name, "Receiver");
+    let id = tx.engine.snapshot().items[0].id.clone();
+    tx.engine.delete(&[id]).unwrap();
+    until("deleted on both", || status(&tx).is_empty() && status(&rx).is_empty()).await;
+
+    // Forgetting is for good, and leaves the other role alone.
+    let key = tx.engine.snapshot().peers[0].key.clone();
+    tx.engine.unpair(&key).unwrap();
+    tx.engine.set_role(Role::Receiver).unwrap();
+    assert_eq!(tx.engine.snapshot().peers[0].name, "Sender");
+    assert_eq!(status(&tx), [Status::Opened]);
+    tx.engine.set_role(Role::Sender).unwrap();
+    assert!(tx.engine.snapshot().peers.is_empty());
+}

@@ -196,12 +196,7 @@ impl Engine {
             if st.store.config.role == role {
                 return Ok(());
             }
-            // A pairing only makes sense in one direction.
-            st.store.config.role = role;
-            st.store.config.peers.clear();
-            st.store.queue.tombstones.clear();
-            st.store.save_config()?;
-            st.store.save_queue()?;
+            st.store.switch_role(role)?;
         }
         self.start();
         Ok(())
@@ -784,6 +779,7 @@ impl Engine {
     /// The next thing the other computer needs to hear, if any.
     fn next_message(&self, peer: &str, role: Role, done: &mut Progress) -> Result<Option<Msg>> {
         let mut st = self.state();
+        ensure!(st.store.config.role == role, "This computer switched roles");
         let deletion = st.store.queue.tombstones.iter().find(|t| t.peer == peer && !done.deletes.contains(&t.id));
         if let Some(t) = deletion {
             done.deletes.insert(t.id.clone());
@@ -841,6 +837,7 @@ impl Engine {
 
     fn handle(&self, peer: &str, role: Role, msg: Msg, done: &mut Progress) -> Result<Option<Msg>> {
         let mut st = self.state();
+        ensure!(st.store.config.role == role, "This computer switched roles");
         let owned = |st: &State, id: &str| st.store.item(id).is_some_and(|i| i.peer.as_deref() == Some(peer));
         let failed = |id: String, error: String| Msg::Status { id, status: Status::Failed, error: Some(error) };
         let reply = match (role, msg) {

@@ -85,6 +85,9 @@ pub struct Config {
     pub role: Role,
     #[serde(default)]
     pub peers: Vec<Peer>,
+    /// Pairings from the opposite role, for when this computer switches back.
+    #[serde(default)]
+    parked_peers: Vec<Peer>,
     #[serde(default)]
     pub open_with: Option<App>,
     #[serde(default)]
@@ -102,6 +105,12 @@ pub struct Queue {
     pub items: Vec<Item>,
     #[serde(default)]
     pub tombstones: Vec<Tombstone>,
+    /// The opposite role's items and deletions. Kept apart so that links we
+    /// sent are never opened here, and links we received are never sent on.
+    #[serde(default)]
+    parked_items: Vec<Item>,
+    #[serde(default)]
+    parked_tombstones: Vec<Tombstone>,
 }
 
 pub struct Store {
@@ -132,6 +141,7 @@ impl Store {
                     name: default_name.to_string(),
                     role: Role::Unset,
                     peers: vec![],
+                    parked_peers: vec![],
                     open_with: None,
                     save_folder: None,
                 }
@@ -146,6 +156,23 @@ impl Store {
         let store = Store { dir: dir.to_path_buf(), config, queue };
         store.save_config()?;
         Ok(store)
+    }
+
+    /// Each role has its own pairings and list, and finds them again when this
+    /// computer switches back.
+    pub fn switch_role(&mut self, role: Role) -> Result<()> {
+        let old = std::mem::replace(&mut self.config.role, role);
+        if old != role && old != Role::Unset && role != Role::Unset {
+            // The connection that was sending these is about to end.
+            for item in self.queue.items.iter_mut().filter(|i| i.status == Status::Sending) {
+                item.status = Status::Waiting;
+            }
+            std::mem::swap(&mut self.config.peers, &mut self.config.parked_peers);
+            std::mem::swap(&mut self.queue.items, &mut self.queue.parked_items);
+            std::mem::swap(&mut self.queue.tombstones, &mut self.queue.parked_tombstones);
+        }
+        self.save_config()?;
+        self.save_queue()
     }
 
     pub fn save_config(&self) -> Result<()> {
