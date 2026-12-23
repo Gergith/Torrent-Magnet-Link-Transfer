@@ -9,7 +9,9 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
 pub const MIN_WIDTH: f64 = 420.0;
 pub const MIN_HEIGHT: f64 = 280.0;
-/// Long lists scroll instead of filling the screen.
+/// Long lists scroll once the window takes up this much of the screen's height.
+const MAX_OF_SCREEN: f64 = 0.85;
+/// When the screen's size isn't known.
 const MAX_HEIGHT: f64 = 820.0;
 /// Room for the title bar, and for a taskbar or Dock.
 const SCREEN_MARGIN: f64 = 110.0;
@@ -65,7 +67,7 @@ impl WindowSize {
 }
 
 fn fitted(page: f64, screen: Option<f64>) -> f64 {
-    let most = screen.map_or(MAX_HEIGHT, |s| (s - SCREEN_MARGIN).min(MAX_HEIGHT));
+    let most = screen.map_or(MAX_HEIGHT, |s| (s * MAX_OF_SCREEN).min(s - SCREEN_MARGIN));
     page.min(most).max(MIN_HEIGHT)
 }
 
@@ -178,8 +180,10 @@ mod tests {
     fn fits_between_limits() {
         assert_eq!(fitted(500.0, Some(1080.0)), 500.0);
         assert_eq!(fitted(100.0, Some(1080.0)), MIN_HEIGHT);
-        assert_eq!(fitted(5000.0, Some(1080.0)), MAX_HEIGHT);
-        assert_eq!(fitted(5000.0, Some(768.0)), 768.0 - SCREEN_MARGIN);
+        assert_eq!(fitted(5000.0, Some(1000.0)), 850.0);
+        assert_eq!(fitted(5000.0, Some(2000.0)), 1700.0);
+        assert_eq!(fitted(5000.0, Some(700.0)), 700.0 - SCREEN_MARGIN);
+        assert_eq!(fitted(5000.0, None), MAX_HEIGHT);
     }
 
     #[test]
