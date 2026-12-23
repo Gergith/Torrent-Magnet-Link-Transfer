@@ -92,6 +92,15 @@ jobs:
           sleep 4
           ps -axo pid,args | grep '[l]ink-relay'
           cat "$queue"
+          # In Cmd-Tab while the window is open, and out of it once closed.
+          kind() { lsappinfo info -only ApplicationType "$(lsappinfo find bundleid=app.linkrelay.desktop)"; }
+          kind
+          kind | grep -q Foreground
+          osascript -e 'tell application "System Events" to tell process "link-relay" to click (first button of window 1 whose subrole is "AXCloseButton")'
+          sleep 2
+          kind
+          kind | grep -q UIElement
+          pgrep -x link-relay
           grep 'dn=Smoke' "$queue"
           grep 'smoke-file' "$queue"
           pkill -x link-relay

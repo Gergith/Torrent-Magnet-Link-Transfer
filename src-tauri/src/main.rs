@@ -71,6 +71,7 @@ fn main() {
                 receive(_app, url.as_str());
             }
         }
+        RunEvent::WindowEvent { event: tauri::WindowEvent::Destroyed, .. } => set_in_app_switcher(_app, false),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(_app),
         _ => {}
@@ -78,9 +79,8 @@ fn main() {
 }
 
 fn setup(app: &AppHandle) -> anyhow::Result<()> {
-    // No Dock icon, and clicking a link doesn't pull focus from the browser.
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    // Clicking a link shouldn't pull focus from the browser.
+    set_in_app_switcher(app, false);
 
     let dir = match std::env::var_os("LINK_RELAY_DATA_DIR") {
         Some(d) => PathBuf::from(d),
@@ -161,7 +161,22 @@ fn receive(app: &AppHandle, link: &str) {
     }
 }
 
+/// On macOS an app is in Cmd-Tab and the Dock, or in neither. We are in both
+/// while the window is open, and only in the menu bar otherwise.
+fn set_in_app_switcher(app: &AppHandle, shown: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::ActivationPolicy::{Accessory, Regular};
+        if let Err(e) = app.set_activation_policy(if shown { Regular } else { Accessory }) {
+            log::warn!("{e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, shown);
+}
+
 pub fn show_window(app: &AppHandle) {
+    set_in_app_switcher(app, true);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -172,7 +187,7 @@ pub fn show_window(app: &AppHandle) {
     // Windows deadlocks if a window is created from inside some event handlers.
     std::thread::spawn(move || {
         let built = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-            .title("Link Relay")
+            .title(format!("Link Relay {}", app.package_info().version))
             .inner_size(600.0, 720.0)
             .min_inner_size(420.0, 460.0)
             .build();
