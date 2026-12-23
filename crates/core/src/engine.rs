@@ -70,6 +70,8 @@ pub struct Snapshot {
     pub items: Vec<Item>,
     pub found: Vec<Found>,
     pub pairing_code: Option<String>,
+    /// Where the sender can reach this computer, while a code is shown.
+    pub addresses: Vec<String>,
     pub open_with: Option<App>,
     pub save_folder: Option<PathBuf>,
     pub port: Option<u16>,
@@ -156,6 +158,14 @@ impl Engine {
     pub fn snapshot(&self) -> Snapshot {
         let st = self.state();
         let c = &st.store.config;
+        let pairing_code =
+            st.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| p.code.clone());
+        let addresses = match (&pairing_code, st.port) {
+            // The sender assumes the usual port when none is typed.
+            (Some(_), Some(DEFAULT_PORT)) => discovery::local_addresses().iter().map(|ip| ip.to_string()).collect(),
+            (Some(_), Some(port)) => discovery::local_addresses().iter().map(|ip| format!("{ip}:{port}")).collect(),
+            _ => vec![],
+        };
         let mut items = st.store.queue.items.clone();
         items.reverse();
         Snapshot {
@@ -172,7 +182,8 @@ impl Engine {
                 .collect(),
             items,
             found: st.found.clone(),
-            pairing_code: st.pairing.as_ref().filter(|p| p.expires > Instant::now()).map(|p| p.code.clone()),
+            pairing_code,
+            addresses,
             open_with: c.open_with.clone(),
             save_folder: c.save_folder.clone(),
             port: st.port,

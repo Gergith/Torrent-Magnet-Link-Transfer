@@ -176,7 +176,11 @@ function pairReceiver() {
     return el("section", {},
       el("h2", {}, "Type this code on the sending computer"),
       el("div", { class: "code-shown" }, `${c.slice(0, 3)} ${c.slice(3)}`),
-      el("p", { class: "soft" }, `This computer is called ${snap.name}. The code works once and for 10 minutes.${snap.port ? ` If it isn't found automatically, use this computer's IP address with port ${snap.port}.` : ""}`),
+      el("p", { class: "soft" }, `This computer is called ${snap.name}. The code works once and for 10 minutes.`),
+      snap.addresses.length > 0 && el("div", { class: "address" },
+        el("div", {}, "IP address: ", el("strong", {}, snap.addresses[0])),
+        el("div", { class: "soft" }, "Type it on the sending computer if this one isn't in its list."
+          + (snap.addresses.length > 1 ? ` If it doesn't work, try ${snap.addresses.slice(1).join(" or ")}.` : ""))),
       button("Cancel", () => call("close_pairing")));
   }
   return el("section", {},

@@ -5,6 +5,7 @@ use anyhow::Result;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
 const SERVICE: &str = "_linkrelay._tcp.local.";
 
@@ -14,6 +15,34 @@ pub struct Found {
     pub name: String,
     /// "ip:port", most useful first.
     pub addrs: Vec<String>,
+}
+
+/// This computer's home network addresses, the most likely one first. Virtual
+/// machines and VPNs add addresses of their own, so there can be several.
+pub fn local_addresses() -> Vec<Ipv4Addr> {
+    let all = if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter_map(|i| match i.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    });
+    rank(all.collect(), main_address())
+}
+
+/// The address used to reach other networks, which is normally the real network
+/// card. Connecting a UDP socket only looks up the route and sends nothing.
+fn main_address() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
+}
+
+fn rank(mut ips: Vec<Ipv4Addr>, main: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
+    ips.retain(|ip| ip.is_private() || (Some(*ip) == main && !ip.is_loopback()));
+    ips.sort_by_key(|ip| (Some(*ip) != main, ip.octets()[0] != 192, *ip));
+    ips.dedup();
+    ips
 }
 
 /// Announces this computer until dropped.
@@ -77,4 +106,20 @@ pub async fn browse(on_change: impl Fn(Vec<Found>)) -> Result<()> {
         on_change(list);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn likely_address_comes_first() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let all = ["127.0.0.1", "172.20.0.1", "169.254.3.4", "192.168.56.1", "192.168.1.20", "8.8.4.4"].map(ip);
+        let expected = ["192.168.1.20", "192.168.56.1", "172.20.0.1"].map(ip);
+        assert_eq!(rank(all.to_vec(), Some(ip("192.168.1.20"))), expected);
+        assert_eq!(rank(all.to_vec(), None)[2], ip("172.20.0.1"));
+        assert_eq!(rank(all.to_vec(), Some(ip("8.8.4.4")))[0], ip("8.8.4.4"), "some networks use public addresses");
+        assert!(rank(vec![], None).is_empty());
+    }
 }

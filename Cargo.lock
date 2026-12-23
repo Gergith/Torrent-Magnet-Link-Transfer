@@ -2407,6 +2407,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "hmac 0.12.1",
+ "if-addrs",
  "log",
  "mdns-sd",
  "rand",
