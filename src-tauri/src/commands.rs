@@ -103,7 +103,26 @@ pub async fn unpair(engine: Eng<'_>, key: String) -> Res {
 }
 
 #[tauri::command]
+pub async fn open_here(app: AppHandle, engine: Eng<'_>, id: String) -> Res {
+    let snap = engine.snapshot();
+    let Some(item) = snap.items.iter().find(|i| i.id == id) else { return Ok(()) };
+    let (default_magnet, default_torrent) = defaults::status();
+    let ours = if item.magnet.is_some() { default_magnet } else { default_torrent };
+    // The default app would be us, and the link would go round in circles.
+    if ours && snap.open_with.is_none() && !choose_app(&app, &engine).await? {
+        return Ok(());
+    }
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.open_here(&id)).await.map_err(|e| e.to_string())?.map_err(text)
+}
+
+#[tauri::command]
 pub async fn pick_app(app: AppHandle, engine: Eng<'_>) -> Res {
+    choose_app(&app, &engine).await.map(drop)
+}
+
+/// Returns false if nothing was chosen.
+async fn choose_app(app: &AppHandle, engine: &Engine) -> Res<bool> {
     let mut dialog = app.dialog().file().set_title("Choose your torrent app");
     if cfg!(windows) {
         dialog = dialog.add_filter("Programs", &["exe"]);
@@ -116,12 +135,17 @@ pub async fn pick_app(app: AppHandle, engine: Eng<'_>) -> Res {
     dialog.pick_file(move |f| {
         let _ = tx.send(f);
     });
-    let Some(file) = rx.await.ok().flatten() else { return Ok(()) };
+    let Some(file) = rx.await.ok().flatten() else { return Ok(false) };
     let path = file.into_path().map_err(|e| e.to_string())?;
+    // On macOS the program is inside the .app that was chosen.
+    if std::env::current_exe().is_ok_and(|me| me.starts_with(&path)) {
+        return Err("That's Link Relay itself. Choose your torrent app.".into());
+    }
     let path = path.to_string_lossy().into_owned();
     // Options belong to one program, so they don't carry over to another.
     let options = engine.snapshot().open_with.filter(|a| a.path == path).map(|a| a.options).unwrap_or_default();
-    engine.set_open_with(Some(App { path, options })).map_err(text)
+    engine.set_open_with(Some(App { path, options })).map_err(text)?;
+    Ok(true)
 }
 
 #[tauri::command]

@@ -142,7 +142,9 @@ function itemRow(i) {
       el("div", { class: "status " + i.status }, i.error ? `${words}: ${i.error}` : words),
       el("div", { class: "soft status" }, `${i.kind === "magnet" ? "Magnet link" : "Torrent file"}, ${new Date(i.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`),
       i.saved_to && el("div", { class: "soft path" }, `Saved to ${i.saved_to}`)),
-    retry,
+    snap.role === "sender"
+      ? el("div", { class: "links" }, retry, button("Open here", () => call("open_here", { id: i.id }), "link", { "aria-label": `Open ${i.name} on this computer` }))
+      : retry,
     button("Remove", () => call("delete", { ids: [i.id] }), "link", { "aria-label": `Remove ${i.name}` }));
 }
 
@@ -285,9 +287,9 @@ function settings() {
     el("section", {},
       sender && setting("Default app for magnet links and .torrent files", isDefault ? "Link Relay is the default here." : `Magnet links: ${system.default_magnet ? "yes" : "no"}. Torrent files: ${system.default_torrent ? "yes" : "no"}.`,
         !isDefault && button("Make default", makeDefault)),
-      !sender && setting("Open links with", snap.open_with ? snap.open_with.path : "This computer's default torrent app",
-        snap.open_with && button("Use default", () => call("clear_app")), button("Choose app", () => call("pick_app"))),
-      !sender && snap.open_with && system.os !== "macos" && appOptions(),
+      setting(sender ? "Open here with" : "Open links with", snap.open_with ? snap.open_with.path : sender && isDefault ? "Asks the first time you press Open here" : "This computer's default torrent app",
+        snap.open_with && button(sender && isDefault ? "Clear" : "Use default", () => call("clear_app")), button("Choose app", () => call("pick_app"))),
+      snap.open_with && system.os !== "macos" && appOptions(),
       !sender && setting("Save .torrent files to", snap.save_folder || "Not saved. Files are only passed to your torrent app.",
         snap.save_folder && button("Don't save", () => call("clear_folder")), button("Choose folder", () => call("pick_folder"))),
       setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart)))),

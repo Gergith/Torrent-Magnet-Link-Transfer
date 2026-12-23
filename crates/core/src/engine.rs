@@ -337,6 +337,24 @@ impl Engine {
         Ok(())
     }
 
+    /// Client: opens a sent or waiting item on this computer too. It changes
+    /// nothing on the server or in the list.
+    pub fn open_here(&self, id: &str) -> Result<()> {
+        let (item, app, file) = {
+            let st = self.state();
+            let item = st.store.item(id).context("It's no longer in the list")?.clone();
+            (item, st.store.config.open_with.clone(), st.store.file(id))
+        };
+        let target = match &item.magnet {
+            Some(uri) => OpenTarget::Magnet(uri),
+            None => {
+                ensure!(file.is_file(), "The torrent file is missing");
+                OpenTarget::TorrentFile(&file)
+            }
+        };
+        self.opener.open(target, app.as_ref())
+    }
+
     pub fn unpair(self: &Arc<Self>, key: &str) -> Result<()> {
         {
             let mut st = self.state();

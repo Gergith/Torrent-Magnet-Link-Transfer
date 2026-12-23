@@ -256,3 +256,16 @@ async fn each_role_remembers_its_pairing_and_list() {
     tx.engine.set_role(Role::Sender).unwrap();
     assert!(tx.engine.snapshot().peers.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn client_can_open_its_links_itself() {
+    let tx = pc(Role::Sender, 0);
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    tx.engine.handle_os_argument(&torrent(tx.dir.path(), "local", 10)).unwrap();
+    for item in tx.engine.snapshot().items {
+        tx.engine.open_here(&item.id).unwrap();
+    }
+    let opened = tx.app.opened.lock().unwrap().clone();
+    assert!(opened.len() == 2 && opened.contains(&MAGNET.to_string()));
+    assert_eq!(status(&tx), [Status::Waiting; 2], "still sent to the server later");
+}

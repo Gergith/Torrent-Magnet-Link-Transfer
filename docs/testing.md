@@ -43,6 +43,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Keeping the queue after a restart | – | – | ✅ |
 | Removing links on both ends | – | ✅ | ✅ |
 | Trying a failed link again | – | – | ✅ |
+| Opening a link on the client too ("Open here") | – | ✅ | ✅ |
 | Saving .torrent files to a folder | – | – | ✅ |
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |

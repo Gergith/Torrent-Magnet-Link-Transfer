@@ -84,6 +84,9 @@ No. You can queue links from anywhere, but Link Relay only sends them over your 
 **Can a computer switch between client and server?**
 Yes, in Settings. It remembers its pairing and list for each, until you press *Forget*.
 
+**Can I open a link on the client instead?**
+Yes, press *Open here* next to it. The first time, Link Relay asks which torrent app to use, since it's the default app itself. The link still goes to the server, unless you remove it first.
+
 **What happens when I remove a link from the list?**
 It disappears from both lists. The torrent in your torrent app stays, and so does a .torrent file saved to your folder.
 

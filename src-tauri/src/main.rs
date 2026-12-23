@@ -48,6 +48,7 @@ fn main() {
             commands::close_pairing,
             commands::pair,
             commands::unpair,
+            commands::open_here,
             commands::pick_app,
             commands::set_app_options,
             commands::clear_app,
