@@ -251,6 +251,7 @@ function settings() {
   const isDefault = system.default_magnet && system.default_torrent;
   return [
     header("Settings", button("Done", () => { view = "queue"; render(); })),
+    updateBanner(),
     el("section", {},
       el("h2", {}, "This computer's name"),
       el("form", { class: "form", onsubmit: (e) => { e.preventDefault(); call("set_name", { name: document.getElementById("name").value }); } },
@@ -270,14 +271,13 @@ function settings() {
       snap.peers.length === 0 && el("div", { class: "soft" }, "None paired yet."),
       snap.peers.map((p) => el("div", { class: "row" }, el("div", { class: "grow name" }, p.name), button("Remove", () => call("unpair", { key: p.key }), "link"))),
       !sender && el("div", { class: "form" }, button("Pair another computer", async () => { if (await call("open_pairing")) { view = "queue"; render(); } }))),
-    updateBanner(),
-    el("section", {}, setting("Version", update.current, update.supported && !update.available && button("Check for updates", checkUpdate))),
     el("section", {}, setting("What this computer does", sender ? "Sends links" : "Receives and opens links",
       button(sender ? "Switch to receiving" : "Switch to sending", async () => {
         await call("set_role", { role: sender ? "receiver" : "sender" });
         view = "queue";
         refreshSystem();
       })), el("div", { class: "soft" }, "Switching removes the pairing.")),
+    el("section", {}, setting("Version", update.current, update.supported && !update.available && button("Check for updates", checkUpdate))),
   ];
 }
 
