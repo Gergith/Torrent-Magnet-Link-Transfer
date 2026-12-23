@@ -266,7 +266,7 @@ function settings() {
   const isDefault = system.default_magnet && system.default_torrent;
   return [
     header("Settings", button("Done", () => { view = "queue"; render(); })),
-    updateBanner(),
+    about(),
     el("section", {},
       el("h2", {}, "This computer's name"),
       el("form", { class: "form", onsubmit: (e) => { e.preventDefault(); call("set_name", { name: document.getElementById("name").value }); } },
@@ -294,8 +294,20 @@ function settings() {
         view = "queue";
         refreshSystem();
       }))),
-    el("section", {}, setting("Version", update.current, update.supported && !update.available && button("Check for updates", checkUpdate))),
   ];
+}
+
+function about() {
+  const action = update.available ? button(updating ? "Updating…" : "Update now", installUpdate, "main", { disabled: updating })
+    : update.supported && button("Check for updates", checkUpdate);
+  return el("section", { class: "about" },
+    el("h2", {}, "About"),
+    el("div", { class: "row" }, roleImage(snap.role),
+      el("div", { class: "grow" },
+        el("strong", {}, `Link Relay ${update.current}`),
+        update.available && el("div", {}, updating ? "Downloading. Link Relay restarts when it's done." : `Version ${update.available} is available. Link Relay restarts to install it.`),
+        el("div", { class: "soft credit" }, "Created by Claude, prompted by Gergith. December 2026.")),
+      action));
 }
 
 function appOptions() {

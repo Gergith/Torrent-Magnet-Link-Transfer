@@ -40,6 +40,8 @@ input.code { width: 9em; font-size: 18px; letter-spacing: .15em; font-variant-nu
 .row + .row, .rows > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .role { width: 64px; height: 64px; flex: none; }
+.about h2 { margin-bottom: 8px; }
+.credit { font-size: 12px; }
 .choice { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; margin-top: 12px; background: var(--panel); }
 .choice strong { display: block; font-size: 16px; }
 .code-shown { font-size: 38px; font-weight: 600; letter-spacing: .12em; font-variant-numeric: tabular-nums; margin: 4px 0; user-select: all; -webkit-user-select: all; }
