@@ -160,12 +160,15 @@ fn receive(app: &AppHandle, link: &str) {
 /// The tray and window pictures: into the monitor when sending, out of it when
 /// receiving. The tray's is a simpler drawing that stays clear when tiny.
 fn icons(role: Role) -> (Image<'static>, Image<'static>) {
-    match role {
+    let (tiny, full) = match role {
         Role::Receiver => {
             (tauri::include_image!("icons/receive-tray.png"), tauri::include_image!("icons/receive-window.png"))
         }
         _ => (tauri::include_image!("icons/send-tray.png"), tauri::include_image!("icons/send-window.png")),
-    }
+    };
+    // Windows shows it at 16 pixels in the title bar and about 24 in the taskbar.
+    let window = if cfg!(windows) { tiny.clone() } else { full };
+    (tiny, window)
 }
 
 /// On macOS an app is in Cmd-Tab and the Dock, or in neither. We are in both
