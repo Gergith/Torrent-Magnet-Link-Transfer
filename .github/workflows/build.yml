@@ -32,7 +32,9 @@ jobs:
             name: windows
             args: --bundles nsis
             bundle: target/release/bundle/nsis/*.exe
-          - os: macos-latest
+          # Not macos-latest: GitHub often has no free Apple silicon machine and
+          # gives up after 15 minutes. The build covers both kinds of Mac anyway.
+          - os: macos-26-intel
             name: mac
             args: --target universal-apple-darwin --bundles app,dmg
             bundle: target/universal-apple-darwin/release/bundle/dmg/*.dmg
