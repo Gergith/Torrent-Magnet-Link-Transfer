@@ -118,8 +118,11 @@ jobs:
           $links = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", ([Environment]::GetFolderPath('Desktop')) -Filter '*Link Relay.lnk' | ForEach-Object Name)
           $links
           if ($links.Count -lt 1 -or $links -contains 'Link Relay.lnk') { throw 'The shortcuts were not renamed' }
-          $start = Get-ItemProperty $run
-          if ($start.'Link Relay' -or -not $start.'Torrent Link Relay') { throw 'It no longer starts at login' }
+          if ((Get-ItemProperty $run).'Link Relay') { throw 'The old name still starts at login' }
+          # An administrator's entry, as on this machine, is written for all users.
+          $start = @($run, $run.Replace('HKCU', 'HKLM')) | ForEach-Object { (Get-ItemProperty $_).'Torrent Link Relay' }
+          "At login: $start"
+          if ("$start" -notlike "*$exe*--hidden*") { throw 'It no longer starts at login' }
           if (-not (Get-Content "$env:APPDATA\app.linkrelay.desktop\queue.json" -Raw).Contains('dn=Smoke')) { throw 'The list was lost' }
           Stop-Process -Name link-relay
       - name: Try the Mac app
