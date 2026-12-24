@@ -110,4 +110,6 @@ Something wrong, or an idea? [Open an issue](../../issues). Link Relay is writte
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 Gergith. Link Relay is free software under the [GNU Affero General Public License, version 3](LICENSE). You can use, change and share it. If you share a changed version, or let people use one over a network, you have to offer them its source code under the same license.
+
+Versions up to 0.6.0 were released under the MIT license.
