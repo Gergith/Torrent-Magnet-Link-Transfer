@@ -6,8 +6,13 @@
     StrCpy $0 $0 -1 1
     ${GetParent} $0 $0
     ${If} ${FileExists} "$0\${MAINBINARYNAME}.exe"
+      StrCpy $1 $INSTDIR
       StrCpy $INSTDIR $0
       SetOutPath $INSTDIR
+      ; The new folder was just made. RMDir only removes it if it's empty.
+      ${If} $1 != $INSTDIR
+        RMDir $1
+      ${EndIf}
     ${EndIf}
     ; Only if the new name isn't there yet: Rename doesn't overwrite.
     Rename "$SMPROGRAMS\Link Relay.lnk" "$SMPROGRAMS\${PRODUCTNAME}.lnk"
