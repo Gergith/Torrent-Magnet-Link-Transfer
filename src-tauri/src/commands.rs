@@ -139,7 +139,7 @@ async fn choose_app(app: &AppHandle, engine: &Engine) -> Res<bool> {
     let path = file.into_path().map_err(|e| e.to_string())?;
     // On macOS the program is inside the .app that was chosen.
     if std::env::current_exe().is_ok_and(|me| me.starts_with(&path)) {
-        return Err("That's Link Relay itself. Choose your torrent app.".into());
+        return Err("That's Torrent Link Relay itself. Choose your torrent app.".into());
     }
     let path = path.to_string_lossy().into_owned();
     // Options belong to one program, so they don't carry over to another.

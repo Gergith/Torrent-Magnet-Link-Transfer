@@ -1,4 +1,4 @@
-//! Everything Link Relay does apart from its window: pairing, discovery on the
+//! Everything Torrent Link Relay does apart from its window: pairing, discovery on the
 //! home network, encrypted transfer, the queue, and handing links to the
 //! torrent app. It has no GUI dependency, so a headless server can reuse it.
 

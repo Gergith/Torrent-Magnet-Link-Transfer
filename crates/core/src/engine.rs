@@ -417,7 +417,7 @@ impl Engine {
     /// On the receiver, a link reaches us only if we are the default app there.
     /// Passing it to the default app again would loop forever.
     fn clicked_on_receiver(&self, link: Link) -> Result<()> {
-        const LOOP: &str = "Link Relay is the default app on this computer. Choose your torrent app in Settings, or make it the default.";
+        const LOOP: &str = "Torrent Link Relay is the default app on this computer. Choose your torrent app in Settings, or make it the default.";
         let mut st = self.state();
         if let Some(app) = st.store.config.open_with.clone() {
             // Still useful: the user clicked something on the receiver itself.
@@ -588,7 +588,7 @@ impl Engine {
                 Ok(Ok(s)) => s,
                 _ => {
                     last_error = anyhow!(
-                        "Couldn't reach {addr}. Check that Link Relay is open there and allowed through its firewall."
+                        "Couldn't reach {addr}. Check that Torrent Link Relay is open there and allowed through its firewall."
                     );
                     continue;
                 }
@@ -818,7 +818,8 @@ impl Engine {
         let Msg::Hello { protocol, name, pairing } = recv(&mut conn).await? else { bail!("Unexpected message") };
         let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
         if protocol != PROTOCOL {
-            let reason = "The client and the server run different versions of Link Relay. Update both.".to_string();
+            let reason =
+                "The client and the server run different versions of Torrent Link Relay. Update both.".to_string();
             conn.writer.send(&Msg::Reject { reason }).await?;
             bail!("protocol version {protocol}");
         }

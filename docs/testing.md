@@ -1,6 +1,6 @@
 # What has been tested
 
-Link Relay is young, and it was written by Claude, an AI, with Gergith directing and testing it. This page shows what has been tried, by whom, and what hasn't.
+Torrent Link Relay is young, and it was written by Claude, an AI, with Gergith directing and testing it. This page shows what has been tried, by whom, and what hasn't.
 
 - **Person**: Gergith, on real computers at home.
 - **Claude**: by hand, on Linux in a cloud machine, with the real app and the real qBittorrent.

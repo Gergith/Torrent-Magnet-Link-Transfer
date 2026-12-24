@@ -50,7 +50,10 @@ pub type Reply = Result<Status, String>;
 
 pub async fn ask(data: &Path, request: &Request) -> Result<Status> {
     let stream = UnixStream::connect(socket(data)).await.with_context(|| {
-        format!("Link Relay isn't running with its data in {}. Start it with `link-relay-server run`", data.display())
+        format!(
+            "Torrent Link Relay isn't running with its data in {}. Start it with `torrent-link-relay-server run`",
+            data.display()
+        )
     })?;
     let mut stream = BufReader::new(stream);
     send(stream.get_mut(), request).await?;

@@ -77,7 +77,7 @@ jobs:
           $link = 'magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=Smoke'
           $setup = Get-Item target/release/bundle/nsis/*.exe
           Start-Process $setup -ArgumentList '/S' -Wait
-          $exe = "$env:LOCALAPPDATA\Link Relay\link-relay.exe"
+          $exe = "$env:LOCALAPPDATA\Torrent Link Relay\link-relay.exe"
           Start-Process $exe
           Start-Sleep 8
           if (-not (Get-Process link-relay -ErrorAction SilentlyContinue)) { throw 'The app did not stay open' }
@@ -87,16 +87,47 @@ jobs:
           if (-not $queue.Contains('dn=Smoke')) { throw "The link was not queued: $queue" }
           if (@(Get-Process link-relay).Count -ne 1) { throw 'A second copy stayed open' }
           Stop-Process -Name link-relay
+      # The app was called Link Relay up to 0.6.0. An installed copy has to become
+      # this one, not stay next to it.
+      - name: Update from the old name on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $apps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          Start-Process "$env:LOCALAPPDATA\Torrent Link Relay\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.6.0/link-relay-0.6.0-windows-setup.exe" -OutFile old.exe
+          Start-Process ./old.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Link Relay\link-relay.exe"
+          Set-ItemProperty $run 'Link Relay' "$exe --hidden"
+          Start-Process $exe
+          Start-Sleep 6
+          Start-Process (Get-Item target/release/bundle/nsis/*.exe) -ArgumentList '/P /R /UPDATE' -Wait
+          Start-Sleep 10
+          $names = @(Get-ChildItem $apps | Get-ItemProperty | Where-Object DisplayName -like '*Link Relay' | ForEach-Object DisplayName)
+          if ("$names" -ne 'Torrent Link Relay') { throw "Installed: $($names -join ', ')" }
+          $running = @(Get-Process link-relay)
+          if ($running.Count -ne 1 -or $running[0].Path -ne $exe) { throw "Running: $($running.Path)" }
+          if ((Get-Item $exe).VersionInfo.ProductName -ne 'Torrent Link Relay') { throw 'The program was not replaced' }
+          if (Test-Path "$env:LOCALAPPDATA\Torrent Link Relay") { throw 'A second folder was made' }
+          $links = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", ([Environment]::GetFolderPath('Desktop')) -Filter '*Link Relay.lnk' | ForEach-Object Name)
+          $links
+          if ($links.Count -lt 1 -or $links -contains 'Link Relay.lnk') { throw 'The shortcuts were not renamed' }
+          $start = Get-ItemProperty $run
+          if ($start.'Link Relay' -or -not $start.'Torrent Link Relay') { throw 'It no longer starts at login' }
+          if (-not (Get-Content "$env:APPDATA\app.linkrelay.desktop\queue.json" -Raw).Contains('dn=Smoke')) { throw 'The list was lost' }
+          Stop-Process -Name link-relay
       - name: Try the Mac app
         if: runner.os == 'macOS'
         run: |
-          app="target/universal-apple-darwin/release/bundle/macos/Link Relay.app"
+          app="target/universal-apple-darwin/release/bundle/macos/Torrent Link Relay.app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/link-relay" -verify_arch x86_64 arm64
           plutil -p "$app/Contents/Info.plist"
           # Moved, not copied: with two copies, macOS may start the other one.
           mv "$app" /Applications/
-          app="/Applications/Link Relay.app"
+          app="/Applications/Torrent Link Relay.app"
           queue="$HOME/Library/Application Support/app.linkrelay.desktop/queue.json"
           printf 'd4:infod4:name10:smoke-fileee' > "$RUNNER_TEMP/smoke.torrent"
           # The first link also has to start the app.
@@ -118,13 +149,52 @@ jobs:
           grep 'dn=Smoke' "$queue"
           grep 'smoke-file' "$queue"
           pkill -x link-relay
+      - name: Update from the old name on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          # What 0.6.0 leaves behind when it has just installed this version.
+          old="/Applications/Link Relay.app"
+          new="/Applications/Torrent Link Relay.app"
+          data="$HOME/Library/Application Support/app.linkrelay.desktop"
+          agents="$HOME/Library/LaunchAgents"
+          sleep 2
+          mv "$new" "$old"
+          mkdir -p "$agents"
+          touch "$agents/Link Relay.plist"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "{\"started\":{\"version\":\"$version\",\"window\":false,\"auto\":true}}" > "$data/updates.json"
+          "$old/Contents/MacOS/link-relay" &
+          sleep 8
+          ps -axo pid,args | grep '[l]ink-relay'
+          ps -axo args | grep -q "^$new/Contents/MacOS/link-relay"
+          test ! -e "$old"
+          ls "$agents"
+          test ! -e "$agents/Link Relay.plist"
+          grep -F "$new" "$agents/Torrent Link Relay.plist"
+          open 'magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88b&dn=Renamed'
+          sleep 4
+          grep 'dn=Smoke' "$data/queue.json"
+          grep 'dn=Renamed' "$data/queue.json"
+          pgrep -x link-relay | wc -l | grep -qw 1
+          pkill -x link-relay
+      - name: Update from the old name on Linux
+        if: runner.os == 'Linux'
+        run: |
+          curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.0/link-relay-0.6.0-linux.deb" -o old.deb
+          sudo apt-get install -y ./old.deb
+          dpkg -s link-relay | grep 'ok installed'
+          sudo apt-get install -y ./target/release/bundle/deb/*.deb
+          dpkg -s torrent-link-relay | grep 'ok installed'
+          ! dpkg -s link-relay 2>/dev/null | grep 'ok installed'
+          ls /usr/share/applications | grep -i relay
+          test "$(ls /usr/share/applications | grep -ci relay)" = 1
       - name: Read the version
         id: app
         shell: bash
         run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: link-relay-${{ steps.app.outputs.version }}-${{ matrix.name }}
+          name: torrent-link-relay-${{ steps.app.outputs.version }}-${{ matrix.name }}
           path: ${{ matrix.bundle }}
           if-no-files-found: error
       - name: Keep the signed update files

@@ -1,4 +1,4 @@
-# How Link Relay works and how to build it
+# How Torrent Link Relay works and how to build it
 
 ## How it works
 
@@ -21,10 +21,10 @@ Needs [Rust](https://rustup.rs), Node, and Tauri's [system packages](https://v2.
 ```
 npm install
 npm run tauri dev
-cargo test -p linkrelay-core -p link-relay-server
+cargo test -p linkrelay-core -p torrent-link-relay-server
 ```
 
-Set `LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
+Set `TORRENT_LINK_RELAY_DATA_DIR` to keep a test copy's data separate.
 
 ## Release a version
 

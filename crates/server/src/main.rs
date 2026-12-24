@@ -1,4 +1,4 @@
-//! Link Relay's server for computers without a desktop. `run` does the work
+//! Torrent Link Relay's server for computers without a desktop. `run` does the work
 //! in the background; the other commands talk to it.
 
 #[cfg(unix)]
@@ -12,10 +12,10 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about = "Receives magnet links and .torrent files from a Link Relay client")]
+#[command(version, about = "Receives magnet links and .torrent files from a Torrent Link Relay client")]
 struct Cli {
     /// Where the pairing and the list are kept
-    #[arg(long, env = "LINK_RELAY_DATA", global = true, default_value_os_t = default_data())]
+    #[arg(long, env = "TORRENT_LINK_RELAY_DATA", global = true, default_value_os_t = default_data())]
     data: PathBuf,
     #[command(subcommand)]
     command: Command,
@@ -55,18 +55,18 @@ enum Command {
 #[derive(Args)]
 struct RunArgs {
     /// Leave links in a folder that the torrent app watches
-    #[arg(long, env = "LINK_RELAY_WATCH_FOLDER", conflicts_with = "command")]
+    #[arg(long, env = "TORRENT_LINK_RELAY_WATCH_FOLDER", conflicts_with = "command")]
     watch_folder: Option<PathBuf>,
     /// Run this program with each link, such as "qbittorrent-nox"
-    #[arg(long, env = "LINK_RELAY_COMMAND", required_unless_present = "watch_folder")]
+    #[arg(long, env = "TORRENT_LINK_RELAY_COMMAND", required_unless_present = "watch_folder")]
     command: Option<String>,
     /// Name shown on the client
-    #[arg(long, env = "LINK_RELAY_NAME")]
+    #[arg(long, env = "TORRENT_LINK_RELAY_NAME")]
     name: Option<String>,
     /// Also keep a copy of each .torrent file here
-    #[arg(long, env = "LINK_RELAY_SAVE_FOLDER")]
+    #[arg(long, env = "TORRENT_LINK_RELAY_SAVE_FOLDER")]
     save_folder: Option<PathBuf>,
-    #[arg(long, env = "LINK_RELAY_PORT", default_value_t = linkrelay_core::engine::DEFAULT_PORT)]
+    #[arg(long, env = "TORRENT_LINK_RELAY_PORT", default_value_t = linkrelay_core::engine::DEFAULT_PORT)]
     port: u16,
 }
 
@@ -75,7 +75,7 @@ fn default_data() -> PathBuf {
     absolute("XDG_DATA_HOME")
         .or_else(|| absolute("HOME").map(|h| h.join(".local/share")))
         .unwrap_or_else(|| "/var/lib".into())
-        .join("link-relay-server")
+        .join("torrent-link-relay-server")
 }
 
 #[cfg(unix)]
@@ -99,6 +99,6 @@ async fn main() -> std::process::ExitCode {
 #[cfg(not(unix))]
 fn main() {
     let _ = Cli::parse();
-    eprintln!("The server version runs on Linux and macOS. On Windows, use the Link Relay app.");
+    eprintln!("The server version runs on Linux and macOS. On Windows, use the Torrent Link Relay app.");
     std::process::exit(1);
 }

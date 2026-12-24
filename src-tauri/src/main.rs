@@ -3,6 +3,7 @@
 mod commands;
 mod defaults;
 mod notify;
+mod renamed;
 mod size;
 mod updates;
 
@@ -53,6 +54,8 @@ struct Early {
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    #[cfg(target_os = "macos")]
+    renamed::rename_app_folder();
 
     let app = tauri::Builder::default()
         // Must come first: a second start hands its link to the running app and exits.
@@ -107,7 +110,7 @@ fn main() {
         ])
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
-        .expect("Link Relay couldn't start");
+        .expect("Torrent Link Relay couldn't start");
 
     app.run(|_app, event| match event {
         // Closing the window leaves the app working in the tray.
@@ -135,7 +138,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
     // Clicking a link shouldn't pull focus from the browser.
     set_in_app_switcher(app, false);
 
-    let dir = match std::env::var_os("LINK_RELAY_DATA_DIR") {
+    let dir = match std::env::var_os("TORRENT_LINK_RELAY_DATA_DIR") {
         Some(d) => PathBuf::from(d),
         None => app.path().app_data_dir()?,
     };
@@ -155,10 +158,13 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         got_link = true;
     }
 
+    renamed::move_autostart(app);
     #[cfg(target_os = "linux")]
     if engine.role() == Role::Sender {
         defaults::refresh();
     }
+    #[cfg(windows)]
+    defaults::refresh();
 
     build_tray(app)?;
 
@@ -181,7 +187,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
                 if back.installed {
                     notify::show(
                         &handle,
-                        &format!("Link Relay is now version {current}"),
+                        &format!("Torrent Link Relay is now version {current}"),
                         "See what's new in Settings.",
                     );
                 }
@@ -280,7 +286,7 @@ fn open_window(app: &AppHandle, focus: bool) {
         let opening = app.state::<size::WindowSize>().opening();
         let builder = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default());
         let built = builder.icon(icons(role).1).and_then(|b| {
-            b.title(format!("Link Relay {}", app.package_info().version))
+            b.title(format!("Torrent Link Relay {}", app.package_info().version))
                 .inner_size(opening.width, opening.height)
                 .min_inner_size(size::MIN_WIDTH, size::MIN_HEIGHT)
                 .focused(focus)
@@ -298,7 +304,7 @@ fn open_window(app: &AppHandle, focus: bool) {
 
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(app, &[&item("open", "Open Link Relay")?, &item("settings", "Settings")?])?;
+    let menu = Menu::with_items(app, &[&item("open", "Open Torrent Link Relay")?, &item("settings", "Settings")?])?;
     if let Some(version) = updates::available(app) {
         menu.append(&item("update", &format!("Update to version {version}"))?)?;
     }
@@ -319,7 +325,7 @@ fn refresh_tray_menu(app: &AppHandle) {
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id("tray")
-        .tooltip("Link Relay")
+        .tooltip("Torrent Link Relay")
         .menu(&tray_menu(app)?)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, e| match e.id.as_ref() {
@@ -388,8 +394,8 @@ async fn forward_changes(app: AppHandle, engine: Arc<Engine>) {
         if let Some(tray) = app.tray_by_id("tray") {
             let waiting = snap.items.iter().filter(|i| i.status == Status::Waiting).count();
             let text = match (snap.role, waiting) {
-                (Role::Sender, n) if n > 0 => format!("Link Relay: {n} waiting to send"),
-                _ => "Link Relay".to_string(),
+                (Role::Sender, n) if n > 0 => format!("Torrent Link Relay: {n} waiting to send"),
+                _ => "Torrent Link Relay".to_string(),
             };
             let _ = tray.set_tooltip(Some(text));
         }

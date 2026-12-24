@@ -22,8 +22,8 @@ impl Drop for Server {
 }
 
 fn program(data: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_link-relay-server"));
-    c.env("LINK_RELAY_DATA", data);
+    let mut c = Command::new(env!("CARGO_BIN_EXE_torrent-link-relay-server"));
+    c.env("TORRENT_LINK_RELAY_DATA", data);
     c
 }
 

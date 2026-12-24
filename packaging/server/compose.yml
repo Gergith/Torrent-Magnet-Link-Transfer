@@ -1,19 +1,19 @@
-# Link Relay next to qBittorrent. If you already run qBittorrent, copy only the
-# link-relay part and add the same ./watch line to your qBittorrent volumes.
+# Torrent Link Relay next to qBittorrent. If you already run qBittorrent, copy only the
+# torrent-link-relay part and add the same ./watch line to your qBittorrent volumes.
 services:
-  link-relay:
-    image: ghcr.io/gergith/link-relay-server:latest
-    container_name: link-relay
+  torrent-link-relay:
+    image: ghcr.io/gergith/torrent-link-relay-server:latest
+    container_name: torrent-link-relay
     restart: unless-stopped
     # Lets the client find this server by itself.
     network_mode: host
     environment:
-      LINK_RELAY_NAME: Home server
+      TORRENT_LINK_RELAY_NAME: Home server
       # The same user as qBittorrent, so it can delete the files it has read.
       PUID: 1000
       PGID: 1000
     volumes:
-      - ./link-relay:/data
+      - ./torrent-link-relay:/data
       - ./watch:/watch
 
   qbittorrent:

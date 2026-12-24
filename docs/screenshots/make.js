@@ -77,7 +77,7 @@ async function windowShot(context, { snap, type }) {
         .b { height: ${height}px; }
         .w { width: 480px; overflow: hidden; border-radius: 10px; border: 1px solid ${dark ? "#3a4a4f" : "#c3cdd0"};
              background: ${dark ? "#12191b" : "#f6f7f7"}; } img { width: 480px; display: block; }
-      </style><div id="all">${windows.map((w, i) => `<figure><figcaption>${w.title}</figcaption><div class="w"><div class="t">Link Relay ${version}</div><div class="b"><img src="${shots[i].url}"></div></div></figure>`).join("")}</div>`);
+      </style><div id="all">${windows.map((w, i) => `<figure><figcaption>${w.title}</figcaption><div class="w"><div class="t">Torrent Link Relay ${version}</div><div class="b"><img src="${shots[i].url}"></div></div></figure>`).join("")}</div>`);
       await page.setViewportSize({ width: 1100, height: 900 });
       await page.locator("#all").screenshot({ path: `${root}/docs/images/${name}-${colorScheme}.png`, omitBackground: true });
       await page.close();

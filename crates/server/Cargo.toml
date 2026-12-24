@@ -1,9 +1,9 @@
 [package]
-name = "link-relay-server"
+name = "torrent-link-relay-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Link Relay's server for computers without a desktop"
+description = "Torrent Link Relay's server for computers without a desktop"
 
 [dependencies]
 anyhow = "1"

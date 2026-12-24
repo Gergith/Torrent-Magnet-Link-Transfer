@@ -1,0 +1,17 @@
+[Unit]
+Description=Torrent Link Relay server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Must be the user that qBittorrent runs as.
+User=CHANGE_ME
+Environment=TORRENT_LINK_RELAY_DATA=/var/lib/torrent-link-relay-server
+StateDirectory=torrent-link-relay-server
+ExecStart=/usr/local/bin/torrent-link-relay-server run --command qbittorrent-nox
+# Or, if qBittorrent watches a folder:
+# ExecStart=/usr/local/bin/torrent-link-relay-server run --watch-folder /path/to/folder
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

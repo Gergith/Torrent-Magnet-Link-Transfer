@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Link Relay",
+  "productName": "Torrent Link Relay",
   "identifier": "app.linkrelay.desktop",
   "build": { "frontendDist": "../ui" },
   "app": {
@@ -16,7 +16,7 @@
     "shortDescription": "Send magnet links and .torrent files to another computer",
     "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" },
     "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh" } },
-    "linux": { "deb": { "depends": ["xdg-utils"] } }
+    "linux": { "deb": { "depends": ["xdg-utils"], "provides": ["link-relay"], "conflicts": ["link-relay"], "replaces": ["link-relay"] } }
   },
   "plugins": {
     "updater": {

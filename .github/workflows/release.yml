@@ -59,7 +59,7 @@ jobs:
       - name: Publish
         run: |
           scripts/release-notes.sh "${TAG#v}" > notes.md
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --notes-file notes.md --title "Link Relay ${TAG#v}"
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --notes-file notes.md --title "Torrent Link Relay ${TAG#v}"
         env:
           TAG: ${{ needs.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
@@ -80,9 +80,9 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             mkdir -p "dist/$arch"
-            tar -xzf "built/server-$arch/link-relay-server-$arch.tar.gz" -C "dist/$arch"
+            tar -xzf "built/server-$arch/torrent-link-relay-server-$arch.tar.gz" -C "dist/$arch"
           done
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/link-relay-server"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/torrent-link-relay-server"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --use
           docker buildx build --push --platform linux/amd64,linux/arm64 \

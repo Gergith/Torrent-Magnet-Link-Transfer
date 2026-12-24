@@ -42,9 +42,9 @@ pub async fn run(data: &Path, args: RunArgs) -> Result<()> {
     }
     engine.set_role(Role::Receiver)?;
     engine.start();
-    log::info!("Link Relay {} is receiving, {handing_over}", env!("CARGO_PKG_VERSION"));
+    log::info!("Torrent Link Relay {} is receiving, {handing_over}", env!("CARGO_PKG_VERSION"));
     if engine.snapshot().peers.is_empty() {
-        log::info!("No client is paired yet. Run `link-relay-server pair` to show a code.");
+        log::info!("No client is paired yet. Run `torrent-link-relay-server pair` to show a code.");
     }
 
     let server = Arc::new(Server { engine, handing_over, watch_folder: args.watch_folder });
@@ -73,7 +73,7 @@ pub async fn run(data: &Path, args: RunArgs) -> Result<()> {
 
 async fn listen(path: &Path) -> Result<UnixListener> {
     if UnixStream::connect(path).await.is_ok() {
-        bail!("Link Relay is already running with this data folder");
+        bail!("Torrent Link Relay is already running with this data folder");
     }
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path).with_context(|| format!("Can't create {}", path.display()))?;
@@ -167,5 +167,5 @@ fn host_name() -> String {
         })
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Link Relay server".into())
+        .unwrap_or_else(|| "Torrent Link Relay server".into())
 }

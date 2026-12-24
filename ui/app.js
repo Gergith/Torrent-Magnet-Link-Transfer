@@ -179,7 +179,7 @@ function updateBanner() {
 function newsBanner() {
   if (!update.news || update.available) return null;
   return el("section", {}, el("div", { class: "row" },
-    el("h2", { class: "grow" }, `Link Relay is now version ${update.current}`),
+    el("h2", { class: "grow" }, `Torrent Link Relay is now version ${update.current}`),
     button("Dismiss", () => call("seen_news"), "link"),
     button("What's new", showNews)));
 }
@@ -202,15 +202,15 @@ async function showNews() {
 function news() {
   const versions = changes.split(/^## /m).slice(1).map((part) => {
     const [title, ...lines] = part.trim().split("\n");
-    const points = lines.filter((l) => l.startsWith("- ")).map((l) => el("li", {}, l.slice(2).replace(/\*/g, "")));
+    const points = lines.filter((l) => l.startsWith("- ")).map((l) => el("li", {}, l.slice(2).replace(/[*`]/g, "")));
     return el("section", {}, el("h2", {}, title), el("ul", {}, points));
   });
   return [header("What's new", button("Done", () => { view = "queue"; render(); })), ...versions];
 }
 
 function updateText() {
-  if (update.installing) return "Downloading. Link Relay restarts when it's done.";
-  return update.auto ? "It installs by itself when you're not using this window." : "Link Relay restarts to install it. Your list and pairing stay.";
+  if (update.installing) return "Downloading. Torrent Link Relay restarts when it's done.";
+  return update.auto ? "It installs by itself when you're not using this window." : "Torrent Link Relay restarts to install it. Your list and pairing stay.";
 }
 
 function updateButton() {
@@ -234,20 +234,20 @@ function todo() {
     steps.push(el("div", { class: "row" },
       el("div", { class: "grow" }, el("h2", {}, "Send links when you click them"),
         el("div", { class: "soft" }, finishInSettings
-          ? "In the settings window that opened, choose Link Relay for magnet and .torrent. Come back here when it's done."
-          : "Make Link Relay the default app for magnet links and .torrent files on this computer.")),
+          ? "In the settings window that opened, choose Torrent Link Relay for magnet and .torrent. Come back here when it's done."
+          : "Make Torrent Link Relay the default app for magnet links and .torrent files on this computer.")),
       button("Make default", makeDefault, "main")));
   }
   if (!sender && !snap.open_with && (system.default_magnet || system.default_torrent)) {
     steps.push(el("div", { class: "row" },
       el("div", { class: "grow" }, el("h2", {}, "Choose your torrent app"),
-        el("div", { class: "soft" }, "Link Relay is the default for these links here, so it needs to know where to pass them.")),
+        el("div", { class: "soft" }, "Torrent Link Relay is the default for these links here, so it needs to know where to pass them.")),
       button("Choose app", () => call("pick_app"), "main")));
   }
   if (!system.autostart) {
     steps.push(el("div", { class: "row" },
       el("div", { class: "grow" }, el("h2", {}, "Start when you log in"),
-        el("div", { class: "soft" }, sender ? "Waiting links are sent without opening the app first." : "Links can only arrive while Link Relay is running.")),
+        el("div", { class: "soft" }, sender ? "Waiting links are sent without opening the app first." : "Links can only arrive while Torrent Link Relay is running.")),
       button("Turn on", () => setAutostart(true), "main")));
   }
   return steps.length ? el("section", {}, steps) : null;
@@ -268,7 +268,7 @@ function pairReceiver() {
   }
   return el("section", {},
     el("h2", {}, "Connect the client"),
-    el("p", { class: "soft" }, "Install Link Relay there too, choose Client, then type the code shown here. You only do this once."),
+    el("p", { class: "soft" }, "Install Torrent Link Relay there too, choose Client, then type the code shown here. You only do this once."),
     button("Show code", () => call("open_pairing"), "main"));
 }
 
@@ -297,7 +297,7 @@ function pairSender() {
 
   return el("section", {},
     el("h2", {}, "Connect to the server"),
-    el("p", { class: "soft" }, "Open Link Relay on it, choose Server, and press Show code."),
+    el("p", { class: "soft" }, "Open Torrent Link Relay on it, choose Server, and press Show code."),
     el("div", { class: "rows" },
       snap.found.map((f) => el("div", {},
         el("div", { class: "row" }, el("div", { class: "grow name" }, f.name),
@@ -323,7 +323,7 @@ function settings() {
         el("input", { id: "name", type: "text", value: snap.name, maxLength: 60, "aria-label": "This computer's name" }),
         el("button", { type: "submit" }, "Save"))),
     el("section", {},
-      sender && setting("Default app for magnet links and .torrent files", isDefault ? "Link Relay is the default here." : `Magnet links: ${system.default_magnet ? "yes" : "no"}. Torrent files: ${system.default_torrent ? "yes" : "no"}.`,
+      sender && setting("Default app for magnet links and .torrent files", isDefault ? "Torrent Link Relay is the default here." : `Magnet links: ${system.default_magnet ? "yes" : "no"}. Torrent files: ${system.default_torrent ? "yes" : "no"}.`,
         !isDefault && button("Make default", makeDefault)),
       setting(sender ? "Open here with" : "Open links with", snap.open_with ? snap.open_with.path : sender && isDefault ? "Asks the first time you press Open here" : "This computer's default torrent app",
         snap.open_with && button(sender && isDefault ? "Clear" : "Use default", () => call("clear_app")), button("Choose app", () => call("pick_app"))),
@@ -384,7 +384,7 @@ function watching(setting) {
       el("h2", {}, "Clean up"),
       tick("delete_on_add", "Delete the file once it's in the list"),
       tick("delete_on_remove", "Delete the file when I remove it from the list", now.delete_on_add),
-      el("div", { class: "soft path" }, `Deleted files go to the ${system.os === "windows" ? "Recycle Bin" : "Trash"}. Link Relay keeps its own copy until you remove it from the list.`))),
+      el("div", { class: "soft path" }, `Deleted files go to the ${system.os === "windows" ? "Recycle Bin" : "Trash"}. Torrent Link Relay keeps its own copy until you remove it from the list.`))),
     snap.intake_problem && el("div", { class: "status failed" }, snap.intake_problem));
 }
 
@@ -397,7 +397,7 @@ function about() {
     el("h2", {}, "About"),
     el("div", { class: "row" }, roleImage(snap.role),
       el("div", { class: "grow" },
-        el("strong", {}, `Link Relay ${update.current}`),
+        el("strong", {}, `Torrent Link Relay ${update.current}`),
         update.available && el("div", {}, `Version ${update.available} is available. ${updateText()}`),
         el("div", { class: "soft credit" }, "Created by Claude, prompted by Gergith. December 2026."),
         el("div", { class: "inline" }, button("What's new", showNews, "link"), button("GitHub page", () => call("open_project_page"), "link"))),

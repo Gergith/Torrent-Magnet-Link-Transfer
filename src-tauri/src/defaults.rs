@@ -1,4 +1,4 @@
-//! Making Link Relay the app that opens magnet links and .torrent files.
+//! Making Torrent Link Relay the app that opens magnet links and .torrent files.
 //!
 //! This happens only when the user asks for it on the client, never
 //! at install time, so installing the receiver can't take links away from the
@@ -6,8 +6,11 @@
 
 pub use os::{make_default, status, unregister};
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 pub use os::refresh;
+
+#[cfg(target_os = "macos")]
+pub use os::app_moved;
 
 #[cfg(windows)]
 mod os {
@@ -20,7 +23,7 @@ mod os {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use winreg::{enums::*, RegKey};
 
-    const APP: &str = "Link Relay";
+    const APP: &str = "Torrent Link Relay";
     const MAGNET_ID: &str = "LinkRelay.Magnet";
     const TORRENT_ID: &str = "LinkRelay.Torrent";
     const CAPABILITIES: &str = r"Software\LinkRelay\Capabilities";
@@ -71,13 +74,30 @@ mod os {
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as _, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
     }
 
+    /// Lists the app under its present name, if it was listed under its first one.
+    pub fn refresh() {
+        let listed = r"Software\RegisteredApplications";
+        let Ok(apps) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(listed, KEY_READ | KEY_WRITE) else {
+            return;
+        };
+        if apps.delete_value("Link Relay").is_ok() {
+            let named = RegKey::predef(HKEY_CURRENT_USER)
+                .create_subkey(CAPABILITIES)
+                .and_then(|(k, _)| k.set_value("ApplicationName", &APP));
+            if let Err(e) = named.and_then(|()| apps.set_value(APP, &CAPABILITIES)) {
+                log::warn!("couldn't rename the default app entry: {e}");
+            }
+            notify();
+        }
+    }
+
     pub fn make_default() -> Result<bool> {
         register()?;
         if status() == (true, true) {
             return Ok(false);
         }
         // Windows lets only the user replace an app they chose before.
-        let (verb, uri) = (wide("open"), wide("ms-settings:defaultapps?registeredAppUser=Link%20Relay"));
+        let (verb, uri) = (wide("open"), wide("ms-settings:defaultapps?registeredAppUser=Torrent%20Link%20Relay"));
         // SAFETY: both strings are NUL-terminated and outlive the call.
         unsafe {
             ShellExecuteW(
@@ -154,6 +174,7 @@ mod os {
     use anyhow::{ensure, Result};
     use core_foundation::base::TCFType;
     use core_foundation::string::{CFString, CFStringRef};
+    use core_foundation::url::{CFURLRef, CFURL};
 
     const BUNDLE_ID: &str = "app.linkrelay.desktop";
     const TORRENT_TYPE: &str = "org.bittorrent.torrent";
@@ -173,6 +194,17 @@ mod os {
             tag: CFStringRef,
             conforming_to: CFStringRef,
         ) -> CFStringRef;
+        fn LSRegisterURL(url: CFURLRef, update: u8) -> i32;
+    }
+
+    /// Tells macOS where the app is now, so links keep opening it.
+    pub fn app_moved(folder: &std::path::Path) {
+        let Some(url) = CFURL::from_path(folder, true) else { return };
+        // SAFETY: the URL is valid and outlives the call.
+        let code = unsafe { LSRegisterURL(url.as_concrete_TypeRef(), 1) };
+        if code != 0 {
+            log::warn!("macOS didn't register the app (error {code})");
+        }
     }
 
     /// Takes ownership of a string returned by a Copy or Create function.
@@ -204,7 +236,10 @@ mod os {
         let scheme = CFString::new("magnet");
         // SAFETY: all arguments are valid strings that outlive the calls.
         let code = unsafe { LSSetDefaultHandlerForURLScheme(scheme.as_concrete_TypeRef(), id.as_concrete_TypeRef()) };
-        ensure!(code == 0, "macOS refused (error {code}). Move Link Relay to the Applications folder and try again.");
+        ensure!(
+            code == 0,
+            "macOS refused (error {code}). Move Torrent Link Relay to the Applications folder and try again."
+        );
         for t in torrent_types() {
             let t = CFString::new(&t);
             unsafe {
@@ -279,7 +314,7 @@ mod os {
         std::fs::write(
             dir.join(DESKTOP_FILE),
             format!(
-                "[Desktop Entry]\nType=Application\nName=Link Relay\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType={};\n",
+                "[Desktop Entry]\nType=Application\nName=Torrent Link Relay\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType={};\n",
                 exec_path(&exe.to_string_lossy()),
                 TYPES.join(";")
             ),

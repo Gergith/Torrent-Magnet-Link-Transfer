@@ -43,7 +43,7 @@ pub async fn run(data: &Path, command: Command) -> Result<()> {
         Command::Retry { number } => {
             let items = ask(data, &Request::Status).await?.items;
             ask(data, &Request::Retry(id(&items, number)?)).await?;
-            println!("Trying again. `link-relay-server list` shows the result.");
+            println!("Trying again. `torrent-link-relay-server list` shows the result.");
             Ok(())
         }
         Command::Unpair { name } => {
@@ -51,7 +51,7 @@ pub async fn run(data: &Path, command: Command) -> Result<()> {
             let mut matching = senders.iter().filter(|s| s.name == name || s.key == name);
             let found = matching.next().with_context(|| format!("No paired client is called {name}"))?;
             if matching.next().is_some() {
-                bail!("Several clients are called {name}. Rename one in its Link Relay settings first.");
+                bail!("Several clients are called {name}. Rename one in its Torrent Link Relay settings first.");
             }
             ask(data, &Request::Unpair(found.key.clone())).await?;
             println!("Removed {name}.");
@@ -68,7 +68,7 @@ async fn pair(data: &Path) -> Result<()> {
     if !start.addresses.is_empty() {
         println!("IP address: {}", start.addresses.join(" or "));
     }
-    println!("\nOn the client, open Link Relay, choose this server and type the code.");
+    println!("\nOn the client, open Torrent Link Relay, choose this server and type the code.");
     println!("Waiting for it. Press Ctrl+C to cancel.");
     loop {
         tokio::select! {
@@ -92,7 +92,7 @@ async fn pair(data: &Path) -> Result<()> {
 }
 
 fn print_status(s: &Status) {
-    println!("Link Relay {} on {}", s.version, printable(&s.name));
+    println!("Torrent Link Relay {} on {}", s.version, printable(&s.name));
     match s.port {
         Some(p) => println!("Receiving on port {p}, {}", s.handing_over),
         None => println!("Not receiving yet"),
@@ -101,7 +101,7 @@ fn print_status(s: &Status) {
         println!("Problem: {p}");
     }
     if s.senders.is_empty() {
-        println!("No client is paired. Run `link-relay-server pair`.");
+        println!("No client is paired. Run `torrent-link-relay-server pair`.");
     }
     for p in &s.senders {
         println!("{}: {}", printable(&p.name), if p.online { "connected" } else { "not connected" });

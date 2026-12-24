@@ -21,14 +21,14 @@ one() { # the only file matching a pattern
   fi
   echo "$found"
 }
-name=link-relay-$version
+name=torrent-link-relay-$version
 cp "$(one '*.dmg')" "$out/$name-mac.dmg"
 cp "$(one '*.app.tar.gz')" "$out/$name-mac-update.tar.gz"
 cp "$(one '*-setup.exe')" "$out/$name-windows-setup.exe"
 cp "$(one '*.AppImage')" "$out/$name-linux.AppImage"
 cp "$(one '*.deb')" "$out/$name-linux.deb"
 for arch in amd64 arm64; do
-  cp "$(one "link-relay-server-$arch.tar.gz")" "$out/link-relay-server-$version-linux-$arch.tar.gz"
+  cp "$(one "torrent-link-relay-server-$arch.tar.gz")" "$out/torrent-link-relay-server-$version-linux-$arch.tar.gz"
 done
 
 mac=$(cat "$(one '*.app.tar.gz.sig')")

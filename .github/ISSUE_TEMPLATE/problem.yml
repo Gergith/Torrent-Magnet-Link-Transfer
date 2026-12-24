@@ -9,7 +9,7 @@ body:
       required: true
   - type: input
     attributes:
-      label: Link Relay version
+      label: Torrent Link Relay version
       description: It's in the window's title bar.
     validations:
       required: true
