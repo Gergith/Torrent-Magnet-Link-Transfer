@@ -3,7 +3,7 @@
 //!
 //! Settings and default apps go by `app.linkrelay.desktop`, which hasn't
 //! changed. What does go by name is starting at login and, on macOS, the app's
-//! own folder. Windows is told in installer.nsh.
+//! own folder. On Windows, installer.nsh removes the old copy.
 
 use tauri::AppHandle;
 use tauri_plugin_autostart::ManagerExt;
@@ -102,11 +102,11 @@ mod tests {
     #[test]
     fn only_the_old_folder_is_renamed() {
         let folders = |p: &str| super::folders(p.as_ref());
-        let (old, new) = folders("/Applications/Link Relay.app/Contents/MacOS/link-relay").unwrap();
+        let (old, new) = folders("/Applications/Link Relay.app/Contents/MacOS/torrent-link-relay").unwrap();
         assert_eq!(old.to_str(), Some("/Applications/Link Relay.app"));
         assert_eq!(new.to_str(), Some("/Applications/Torrent Link Relay.app"));
-        assert!(folders("/Applications/Torrent Link Relay.app/Contents/MacOS/link-relay").is_none());
-        assert!(folders("/Applications/My Relay.app/Contents/MacOS/link-relay").is_none());
-        assert!(folders("/usr/bin/link-relay").is_none());
+        assert!(folders("/Applications/Torrent Link Relay.app/Contents/MacOS/torrent-link-relay").is_none());
+        assert!(folders("/Applications/My Relay.app/Contents/MacOS/torrent-link-relay").is_none());
+        assert!(folders("/usr/bin/torrent-link-relay").is_none());
     }
 }

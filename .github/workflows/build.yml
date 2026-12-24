@@ -77,16 +77,16 @@ jobs:
           $link = 'magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=Smoke'
           $setup = Get-Item target/release/bundle/nsis/*.exe
           Start-Process $setup -ArgumentList '/S' -Wait
-          $exe = "$env:LOCALAPPDATA\Torrent Link Relay\link-relay.exe"
+          $exe = "$env:LOCALAPPDATA\Torrent Link Relay\torrent-link-relay.exe"
           Start-Process $exe
           Start-Sleep 8
-          if (-not (Get-Process link-relay -ErrorAction SilentlyContinue)) { throw 'The app did not stay open' }
+          if (-not (Get-Process torrent-link-relay -ErrorAction SilentlyContinue)) { throw 'The app did not stay open' }
           Start-Process $exe -ArgumentList "`"$link`""
           Start-Sleep 4
           $queue = Get-Content "$env:APPDATA\app.linkrelay.desktop\queue.json" -Raw
           if (-not $queue.Contains('dn=Smoke')) { throw "The link was not queued: $queue" }
-          if (@(Get-Process link-relay).Count -ne 1) { throw 'A second copy stayed open' }
-          Stop-Process -Name link-relay
+          if (@(Get-Process torrent-link-relay).Count -ne 1) { throw 'A second copy stayed open' }
+          Stop-Process -Name torrent-link-relay
       # The app was called Link Relay up to 0.6.0. An installed copy has to become
       # this one, not stay next to it.
       - name: Update from the old name on Windows
@@ -100,10 +100,16 @@ jobs:
           Start-Sleep 5
           Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.6.0/link-relay-0.6.0-windows-setup.exe" -OutFile old.exe
           Start-Process ./old.exe -ArgumentList '/S' -Wait
-          $exe = "$env:LOCALAPPDATA\Link Relay\link-relay.exe"
+          $old = "$env:LOCALAPPDATA\Link Relay\link-relay.exe"
+          $exe = "$env:LOCALAPPDATA\Torrent Link Relay\torrent-link-relay.exe"
+          # What "Make default" in the old version writes.
+          $classes = 'HKCU:\Software\Classes'
+          foreach ($class in 'magnet', 'LinkRelay.Magnet') {
+            New-Item "$classes\$class\shell\open\command" -Force -Value "`"$old`" `"%1`"" | Out-Null
+          }
           if (-not (Test-Path $run)) { New-Item $run | Out-Null }
-          Set-ItemProperty $run 'Link Relay' "$exe --hidden"
-          Start-Process $exe
+          Set-ItemProperty $run 'Link Relay' "$old --hidden"
+          Start-Process $old
           Start-Sleep 6
           # Not -Wait, which would also wait for the app that the installer starts.
           $setup = Start-Process (Get-Item target/release/bundle/nsis/*.exe) -ArgumentList '/P /R /UPDATE' -PassThru
@@ -111,10 +117,9 @@ jobs:
           Start-Sleep 10
           $names = @(Get-ChildItem $apps | Get-ItemProperty | Where-Object DisplayName -like '*Link Relay' | ForEach-Object DisplayName)
           if ("$names" -ne 'Torrent Link Relay') { throw "Installed: $($names -join ', ')" }
-          $running = @(Get-Process link-relay)
+          $running = @(Get-Process *link-relay)
           if ($running.Count -ne 1 -or $running[0].Path -ne $exe) { throw "Running: $($running.Path)" }
-          if ((Get-Item $exe).VersionInfo.ProductName -ne 'Torrent Link Relay') { throw 'The program was not replaced' }
-          if (Test-Path "$env:LOCALAPPDATA\Torrent Link Relay") { throw 'A second folder was made' }
+          if (Test-Path "$env:LOCALAPPDATA\Link Relay") { throw 'The old folder is still there' }
           $links = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", ([Environment]::GetFolderPath('Desktop')) -Filter '*Link Relay.lnk' | ForEach-Object Name)
           $links
           if ($links.Count -lt 1 -or $links -contains 'Link Relay.lnk') { throw 'The shortcuts were not renamed' }
@@ -122,15 +127,23 @@ jobs:
           # An administrator's entry, as on this machine, is written for all users.
           $start = @($run, $run.Replace('HKCU', 'HKLM')) | ForEach-Object { (Get-ItemProperty $_).'Torrent Link Relay' }
           "At login: $start"
+          $shell = New-Object -ComObject WScript.Shell
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", ([Environment]::GetFolderPath('Desktop')) -Filter '*Link Relay.lnk' | ForEach-Object {
+            if ($shell.CreateShortcut($_.FullName).TargetPath -ne $exe) { throw "$_ opens something else" }
+          }
+          foreach ($class in 'magnet', 'LinkRelay.Magnet') {
+            $command = (Get-Item "$classes\$class\shell\open\command").GetValue('')
+            if ($command -ne "`"$exe`" `"%1`"") { throw "$class opens with $command" }
+          }
           if ("$start" -notlike "*$exe*--hidden*") { throw 'It no longer starts at login' }
           if (-not (Get-Content "$env:APPDATA\app.linkrelay.desktop\queue.json" -Raw).Contains('dn=Smoke')) { throw 'The list was lost' }
-          Stop-Process -Name link-relay
+          Stop-Process -Name torrent-link-relay
       - name: Try the Mac app
         if: runner.os == 'macOS'
         run: |
           app="target/universal-apple-darwin/release/bundle/macos/Torrent Link Relay.app"
           codesign --verify --deep --strict "$app"
-          lipo "$app/Contents/MacOS/link-relay" -verify_arch x86_64 arm64
+          lipo "$app/Contents/MacOS/torrent-link-relay" -verify_arch x86_64 arm64
           plutil -p "$app/Contents/Info.plist"
           # Moved, not copied: with two copies, macOS may start the other one.
           mv "$app" /Applications/
@@ -148,32 +161,43 @@ jobs:
           kind() { lsappinfo info -only ApplicationType "$(lsappinfo find bundleid=app.linkrelay.desktop)"; }
           kind
           kind | grep -q Foreground
-          osascript -e 'tell application "System Events" to tell process "link-relay" to click (first button of window 1 whose subrole is "AXCloseButton")'
+          osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "app.linkrelay.desktop") to click (first button of window 1 whose subrole is "AXCloseButton")'
           sleep 2
           kind
           kind | grep -q UIElement
-          pgrep -x link-relay
+          pgrep -f "^$app"
           grep 'dn=Smoke' "$queue"
           grep 'smoke-file' "$queue"
-          pkill -x link-relay
+          pkill -f "^/Applications/.*ink-relay"
       - name: Update from the old name on a Mac
         if: runner.os == 'macOS'
         run: |
-          # What 0.6.0 leaves behind when it has just installed this version.
+          # Does what the updater in 0.6.0 does: swap the app's contents, open it again.
           old="/Applications/Link Relay.app"
           new="/Applications/Torrent Link Relay.app"
           data="$HOME/Library/Application Support/app.linkrelay.desktop"
           agents="$HOME/Library/LaunchAgents"
           sleep 2
-          mv "$new" "$old"
+          mv "$new" "$RUNNER_TEMP/update.app"
+          curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.0/link-relay-0.6.0-mac.dmg" -o "$RUNNER_TEMP/old.dmg"
+          hdiutil attach -nobrowse -quiet -mountpoint "$RUNNER_TEMP/old" "$RUNNER_TEMP/old.dmg"
+          cp -R "$RUNNER_TEMP/old/Link Relay.app" /Applications/
+          hdiutil detach -quiet "$RUNNER_TEMP/old"
+          open "$old"
+          sleep 8
+          pkill -f "^$old"
+          sleep 2
+          rm -rf "$old"
+          mv "$RUNNER_TEMP/update.app" "$old"
+          touch "$old"
           mkdir -p "$agents"
           touch "$agents/Link Relay.plist"
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           echo "{\"started\":{\"version\":\"$version\",\"window\":false,\"auto\":true}}" > "$data/updates.json"
-          "$old/Contents/MacOS/link-relay" &
+          open -n -g "$old" --args --hidden
           sleep 8
           ps -axo pid,args | grep '[l]ink-relay'
-          ps -axo args | grep -q "^$new/Contents/MacOS/link-relay"
+          ps -axo args | grep -q "^$new/Contents/MacOS/torrent-link-relay"
           test ! -e "$old"
           ls "$agents"
           test ! -e "$agents/Link Relay.plist"
@@ -182,8 +206,8 @@ jobs:
           sleep 4
           grep 'dn=Smoke' "$data/queue.json"
           grep 'dn=Renamed' "$data/queue.json"
-          pgrep -x link-relay | wc -l | grep -qw 1
-          pkill -x link-relay
+          pgrep -f "^/Applications/.*ink-relay" | wc -l | grep -qw 1
+          pkill -f "^/Applications/.*ink-relay"
       - name: Update from the old name on Linux
         if: runner.os == 'Linux'
         run: |
@@ -195,6 +219,8 @@ jobs:
           ! dpkg -s link-relay 2>/dev/null | grep 'ok installed'
           ls /usr/share/applications | grep -i relay
           test "$(ls /usr/share/applications | grep -ci relay)" = 1
+          test -x /usr/bin/torrent-link-relay
+          test ! -e /usr/bin/link-relay
       - name: Read the version
         id: app
         shell: bash

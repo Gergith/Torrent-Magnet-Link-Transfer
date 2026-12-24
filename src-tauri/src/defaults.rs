@@ -27,6 +27,7 @@ mod os {
     const MAGNET_ID: &str = "LinkRelay.Magnet";
     const TORRENT_ID: &str = "LinkRelay.Torrent";
     const CAPABILITIES: &str = r"Software\LinkRelay\Capabilities";
+    const MAGNET_COMMAND: &str = r"Software\Classes\magnet\shell\open\command";
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain([0]).collect()
@@ -36,12 +37,13 @@ mod os {
         Ok(format!("\"{}\" \"%1\"", std::env::current_exe()?.display()))
     }
 
-    fn register() -> Result<()> {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let set = |path: &str, name: &str, value: &str| -> Result<()> {
-            hkcu.create_subkey(path)?.0.set_value(name, &value)?;
-            Ok(())
-        };
+    fn set(path: &str, name: &str, value: &str) -> Result<()> {
+        RegKey::predef(HKEY_CURRENT_USER).create_subkey(path)?.0.set_value(name, &value)?;
+        Ok(())
+    }
+
+    /// The entries that are only ours. They don't make us the default.
+    fn describe() -> Result<()> {
         let command = command()?;
         let icon = format!("\"{}\",0", std::env::current_exe()?.display());
         for (id, label) in [(MAGNET_ID, "Magnet link"), (TORRENT_ID, "Torrent file")] {
@@ -57,12 +59,15 @@ mod os {
         set(CAPABILITIES, "ApplicationDescription", "Sends magnet links and torrent files to another computer")?;
         set(&format!(r"{CAPABILITIES}\UrlAssociations"), "magnet", MAGNET_ID)?;
         set(&format!(r"{CAPABILITIES}\FileAssociations"), ".torrent", TORRENT_ID)?;
-        set(r"Software\RegisteredApplications", APP, CAPABILITIES)?;
+        set(r"Software\RegisteredApplications", APP, CAPABILITIES)
+    }
 
+    fn register() -> Result<()> {
+        describe()?;
         // Enough on its own when the user has never picked another app.
         set(r"Software\Classes\magnet", "", "URL:Magnet link")?;
         set(r"Software\Classes\magnet", "URL Protocol", "")?;
-        set(r"Software\Classes\magnet\shell\open\command", "", &command)?;
+        set(MAGNET_COMMAND, "", &command()?)?;
         set(r"Software\Classes\.torrent", "", TORRENT_ID)?;
         set(r"Software\Classes\.torrent\OpenWithProgids", TORRENT_ID, "")?;
         notify();
@@ -74,21 +79,28 @@ mod os {
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as _, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
     }
 
-    /// Lists the app under its present name, if it was listed under its first one.
+    /// Follows the program when it has moved, as it did when it was renamed.
     pub fn refresh() {
-        let listed = r"Software\RegisteredApplications";
-        let Ok(apps) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(listed, KEY_READ | KEY_WRITE) else {
-            return;
-        };
-        if apps.delete_value("Link Relay").is_ok() {
-            let named = RegKey::predef(HKEY_CURRENT_USER)
-                .create_subkey(CAPABILITIES)
-                .and_then(|(k, _)| k.set_value("ApplicationName", &APP));
-            if let Err(e) = named.and_then(|()| apps.set_value(APP, &CAPABILITIES)) {
-                log::warn!("couldn't rename the default app entry: {e}");
-            }
-            notify();
+        if let Err(e) = follow() {
+            log::warn!("couldn't update the default app entries: {e:#}");
         }
+    }
+
+    fn follow() -> Result<()> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let command_of = |path: &str| hkcu.open_subkey(path).and_then(|k| k.get_value::<String, _>("")).ok();
+        let (new, old) = (command()?, command_of(&format!(r"Software\Classes\{MAGNET_ID}\shell\open\command")));
+        let Some(old) = old.filter(|old| *old != new) else { return Ok(()) };
+        describe()?;
+        // Shared, so it may belong to another app by now.
+        if command_of(MAGNET_COMMAND) == Some(old) {
+            set(MAGNET_COMMAND, "", &new)?;
+        }
+        if let Ok(apps) = hkcu.open_subkey_with_flags(r"Software\RegisteredApplications", KEY_WRITE) {
+            let _ = apps.delete_value("Link Relay");
+        }
+        notify();
+        Ok(())
     }
 
     pub fn make_default() -> Result<bool> {
@@ -116,7 +128,7 @@ mod os {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let value = |path: &str| hkcu.open_subkey(path).and_then(|k| k.get_value::<String, _>("")).unwrap_or_default();
         // Shared keys go only if they still point at us.
-        if value(r"Software\Classes\magnet\shell\open\command") == command()? {
+        if value(MAGNET_COMMAND) == command()? {
             hkcu.delete_subkey_all(r"Software\Classes\magnet")?;
         }
         if value(r"Software\Classes\.torrent") == TORRENT_ID {
@@ -366,7 +378,7 @@ mod os {
     mod tests {
         #[test]
         fn exec_paths() {
-            assert_eq!(super::exec_path("/usr/bin/link-relay"), "/usr/bin/link-relay");
+            assert_eq!(super::exec_path("/usr/bin/torrent-link-relay"), "/usr/bin/torrent-link-relay");
             assert_eq!(super::exec_path("/home/a b/x$"), "\"/home/a b/x\\\\$\"");
         }
     }

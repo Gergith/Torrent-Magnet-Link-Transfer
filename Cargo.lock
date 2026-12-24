@@ -2496,31 +2496,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "link-relay"
-version = "0.7.0"
-dependencies = [
- "anyhow",
- "core-foundation",
- "env_logger",
- "linkrelay-core",
- "log",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tokio",
- "trash",
- "windows-sys 0.60.2",
- "winreg 0.55.0",
-]
-
-[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5013,6 +4988,31 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "torrent-link-relay"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "core-foundation",
+ "env_logger",
+ "linkrelay-core",
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tokio",
+ "trash",
+ "windows-sys 0.60.2",
+ "winreg 0.55.0",
+]
 
 [[package]]
 name = "torrent-link-relay-server"

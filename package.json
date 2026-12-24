@@ -1,5 +1,5 @@
 {
-  "name": "link-relay",
+  "name": "torrent-link-relay",
   "private": true,
   "scripts": { "tauri": "tauri" },
   "devDependencies": { "@tauri-apps/cli": "^2" }
