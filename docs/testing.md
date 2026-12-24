@@ -8,7 +8,7 @@ Link Relay is young, and it was written by Claude, an AI, with Gergith directing
 
 ✅ means it worked. A dash means nobody has tried it that way yet.
 
-Last updated for version 0.6.0.
+Last updated for version 0.7.0.
 
 ## Systems
 
@@ -42,6 +42,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Queueing while the server can't be reached, then sending | – | – | ✅ |
 | Keeping the queue after a restart | – | – | ✅ |
 | Removing links on both ends | – | ✅ | ✅ |
+| Clearing opened links by itself | – | ✅ | ✅ |
 | Trying a failed link again | – | – | ✅ |
 | Opening a link on the client too ("Open here") | – | ✅ | ✅ |
 | Saving .torrent files to a folder | – | – | ✅ |
@@ -50,7 +51,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Notifications | – | ✅ Linux | – |
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |
-| Updating automatically | – | ✅ Linux | – |
+| Updating automatically | ✅ macOS and Windows | ✅ Linux | – |
 | Window that fits its contents | – | ✅ Linux | – |
 | Refusing an update that was tampered with | – | ✅ Linux | – |
 | Handing links to qBittorrent by command (headless) | – | ✅ | ✅ |

@@ -271,6 +271,24 @@ async fn client_can_open_its_links_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn clears_opened_links_by_itself() {
+    let (tx, rx) = paired(0).await;
+    *rx.app.fail.lock().unwrap() = true;
+    tx.engine.handle_os_argument(&torrent(tx.dir.path(), "broken", 10)).unwrap();
+    until("failed", || status(&tx) == [Status::Failed]).await;
+    *rx.app.fail.lock().unwrap() = false;
+    tx.engine.handle_os_argument(MAGNET).unwrap();
+    until("opened", || status(&tx) == [Status::Opened, Status::Failed]).await;
+
+    tx.engine.set_clear_after(Some(3600)).unwrap();
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert_eq!(status(&tx).len(), 2, "too early to clear");
+
+    tx.engine.set_clear_after(Some(1)).unwrap();
+    until("cleared on both", || status(&tx) == [Status::Failed] && status(&rx) == [Status::Failed]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sends_new_files_from_a_folder() {
     let (tx, rx) = paired(0).await;
     let downloads = tempfile::tempdir().unwrap();

@@ -32,6 +32,7 @@ use tokio::time::timeout;
 pub const DEFAULT_PORT: u16 = 47126;
 const RETRY_EVERY: Duration = Duration::from_secs(5);
 const INTAKE_EVERY: Duration = Duration::from_secs(2);
+const CLEAR_EVERY: Duration = Duration::from_secs(5);
 const PING_EVERY: Duration = Duration::from_secs(10);
 const PING_TIMEOUT: Duration = Duration::from_secs(20);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
@@ -86,6 +87,7 @@ pub struct Snapshot {
     pub save_folder: Option<PathBuf>,
     pub intake: Intake,
     pub intake_problem: Option<String>,
+    pub clear_after: Option<u64>,
     pub port: Option<u16>,
     pub problem: Option<String>,
 }
@@ -153,12 +155,14 @@ impl Engine {
                 let mut set = JoinSet::new();
                 set.spawn(me.clone().browse_loop());
                 set.spawn(me.clone().intake_loop());
+                set.spawn(me.clone().clear_loop());
                 set.spawn(me.sender_loop());
                 while set.join_next().await.is_some() {}
             })),
             Role::Receiver => Some(tokio::spawn(async move {
                 let mut set = JoinSet::new();
                 set.spawn(me.clone().opener_loop());
+                set.spawn(me.clone().clear_loop());
                 set.spawn(me.receiver_loop());
                 while set.join_next().await.is_some() {}
             })),
@@ -197,6 +201,7 @@ impl Engine {
             save_folder: c.save_folder.clone(),
             intake: c.intake.clone(),
             intake_problem: st.intake_problem.clone(),
+            clear_after: c.clear_after,
             port: st.port,
             problem: st.problem.clone(),
         }
@@ -464,6 +469,40 @@ impl Engine {
         self.discard(discard);
         self.bump();
         Ok(())
+    }
+
+    /// Clears opened links from both lists by itself after this many seconds.
+    pub fn set_clear_after(&self, seconds: Option<u64>) -> Result<()> {
+        let mut st = self.state();
+        st.store.config.clear_after = seconds;
+        st.store.save_config()?;
+        drop(st);
+        self.bump();
+        Ok(())
+    }
+
+    async fn clear_loop(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(CLEAR_EVERY).await;
+            let old = self.opened_long_enough(now_ms());
+            if !old.is_empty() {
+                if let Err(e) = self.delete(&old) {
+                    log::warn!("couldn't clear opened links: {e:#}");
+                }
+            }
+        }
+    }
+
+    fn opened_long_enough(&self, now: u64) -> Vec<String> {
+        let st = self.state();
+        let Some(seconds) = st.store.config.clear_after else { return vec![] };
+        let before = now.saturating_sub(seconds.saturating_mul(1000));
+        let items = st.store.queue.items.iter();
+        // Links opened by a version that didn't note the time count from when they were added.
+        items
+            .filter(|i| i.status == Status::Opened && !i.reopen && i.opened_at.unwrap_or(i.created_at) <= before)
+            .map(|i| i.id.clone())
+            .collect()
     }
 
     /// Opens an item again on the receiver, from either end.

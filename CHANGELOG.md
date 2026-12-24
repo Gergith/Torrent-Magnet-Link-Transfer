@@ -2,6 +2,11 @@
 
 What changed in each version of Link Relay. The app shows this list too, under Settings, About, *What's new*.
 
+## 0.7.0 (2026-12-24)
+
+- Opened links can clear themselves from the list, once opened or after a day, a week or a month. Choose it in Settings.
+- Link Relay is now licensed under the AGPLv3 instead of the MIT license.
+
 ## 0.6.0 (2026-12-23)
 
 - The client can watch a folder, such as Downloads, and send new .torrent files by itself. It can delete each file once it's in the list, or when you remove it from the list. Deleted files go to the Trash.

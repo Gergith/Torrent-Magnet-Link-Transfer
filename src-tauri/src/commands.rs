@@ -279,6 +279,11 @@ pub async fn pick_intake_folder(app: AppHandle, engine: Eng<'_>) -> Res {
     apply_intake(&engine, intake).await
 }
 
+#[tauri::command]
+pub async fn set_clear_after(engine: Eng<'_>, seconds: Option<u64>) -> Res {
+    engine.set_clear_after(seconds).map_err(text)
+}
+
 async fn ask_for_folder(app: &AppHandle) -> Result<Option<std::path::PathBuf>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog().file().pick_folder(move |f| {

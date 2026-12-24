@@ -333,6 +333,7 @@ function settings() {
       setting("Start when you log in", system.autostart ? "On" : "Off", button(system.autostart ? "Turn off" : "Turn on", () => setAutostart(!system.autostart))),
       setting("Notifications", system.notifications ? "Shown when links are opened, waiting or failed, unless you're looking at this window." : "Off",
         button(system.notifications ? "Turn off" : "Turn on", async () => { await call("set_notifications", { on: !system.notifications }); refreshSystem(); })),
+      setting("Clear opened links", clearText(), clearChoice()),
       system.own_size && setting("Window size", "You chose it. It can also follow what's on the page.",
         button("Fit to page", async () => { await call("follow_page"); refreshSystem(); }))),
     sender && watching(setting),
@@ -350,6 +351,21 @@ function settings() {
         refreshSystem();
       }))),
   ];
+}
+
+// How long opened links stay in the list, in seconds. The shortest leaves time
+// to see them, and for the other computer and the notification to catch up.
+const CLEAR = [[null, "Never"], [60, "Once opened"], [86400, "After a day"], [604800, "After a week"], [2592000, "After a month"]];
+
+function clearText() {
+  if (snap.clear_after === null) return "Links stay in the list until you remove them.";
+  const files = snap.role === "sender" && snap.intake.on && snap.intake.delete_on_remove && !snap.intake.delete_on_add;
+  return `${snap.clear_after === 60 ? "They go about a minute after opening." : "Counted from when each link was opened."} They're cleared from the client and the server. Your torrents stay.${files ? " The .torrent files are deleted too, as chosen below." : ""}`;
+}
+
+function clearChoice() {
+  return el("select", { id: "clear", "aria-label": "Clear opened links", onchange: (e) => call("set_clear_after", { seconds: CLEAR[e.target.selectedIndex][0] }) },
+    CLEAR.map(([seconds, label]) => el("option", { selected: seconds === snap.clear_after }, label)));
 }
 
 // Sending new .torrent files from a folder on the client.

@@ -26,9 +26,10 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--soft); flex: none; }
 .dot.on { background: var(--ok); border-color: var(--ok); }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-button:hover { border-color: var(--brand); }
+select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; flex: none; }
+button:hover, select:hover { border-color: var(--brand); }
 button.main { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 button.link { border: 0; padding: 4px 6px; color: var(--brand); }
 button.link:hover { text-decoration: underline; }

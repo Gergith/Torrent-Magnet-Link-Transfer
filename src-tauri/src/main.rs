@@ -101,6 +101,7 @@ fn main() {
             commands::set_notifications,
             commands::set_intake,
             commands::pick_intake_folder,
+            commands::set_clear_after,
             commands::changelog,
             commands::seen_news,
         ])

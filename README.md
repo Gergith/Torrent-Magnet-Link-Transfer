@@ -79,6 +79,9 @@ Yes. Turn the prompt off in your torrent app's options. If the server runs qBitt
 **Can I keep the .torrent files?**
 Yes. Choose a folder under *Save .torrent files to* in the server's settings.
 
+**Can the list clear itself?**
+Yes. Choose *Clear opened links* in Settings, on either computer. Opened links go right after opening, or after a day, a week or a month. Links that are waiting or failed always stay.
+
 **Can it clean up my Downloads folder?**
 Yes, if the client watches that folder. Link Relay can delete each .torrent file once it's in the list, or when you remove it from the list. The files go to the Trash or Recycle Bin.
 

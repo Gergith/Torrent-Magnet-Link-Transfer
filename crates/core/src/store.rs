@@ -49,6 +49,9 @@ pub struct Item {
     pub name: String,
     pub magnet: Option<String>,
     pub created_at: u64,
+    /// When this computer learned that it was opened. Kept by `Store::update`.
+    #[serde(default)]
+    pub opened_at: Option<u64>,
     pub status: Status,
     pub error: Option<String>,
     /// Public key of the computer this came from or was sent to.
@@ -98,6 +101,9 @@ pub struct Config {
     pub save_folder: Option<PathBuf>,
     #[serde(default)]
     pub intake: Intake,
+    /// How many seconds an opened link stays in the list. None keeps it.
+    #[serde(default)]
+    pub clear_after: Option<u64>,
 }
 
 impl Config {
@@ -152,6 +158,7 @@ impl Store {
                     open_with: None,
                     save_folder: None,
                     intake: Intake::default(),
+                    clear_after: None,
                 }
             }
         };
@@ -230,6 +237,7 @@ impl Store {
             name,
             magnet,
             created_at,
+            opened_at: None,
             status,
             error: None,
             peer,
@@ -243,7 +251,13 @@ impl Store {
 
     pub fn update(&mut self, id: &str, f: impl FnOnce(&mut Item)) -> Result<()> {
         if let Some(item) = self.item_mut(id) {
+            let opened = item.status == Status::Opened;
             f(item);
+            if item.status != Status::Opened {
+                item.opened_at = None;
+            } else if !opened {
+                item.opened_at = Some(now_ms());
+            }
             item.rev += 1;
             self.save_queue()?;
         }

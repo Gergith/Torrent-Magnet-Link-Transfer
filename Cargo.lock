@@ -2497,7 +2497,7 @@ dependencies = [
 
 [[package]]
 name = "link-relay"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "core-foundation",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "link-relay-server"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2543,7 +2543,7 @@ checksum = "91d3c7928816ab9ebef4682f0ade7e64c74f0ecd50428cef4eeaa5aa62155307"
 
 [[package]]
 name = "linkrelay-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
