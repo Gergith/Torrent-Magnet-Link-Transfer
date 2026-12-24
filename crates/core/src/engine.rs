@@ -764,10 +764,18 @@ impl Engine {
     // ----- receiver -----
 
     async fn receiver_loop(self: Arc<Self>) {
+        // After a restart, the listener from before may take a moment to let go of
+        // the port. Clients that were given an address count on this one.
+        let mut patience = 20;
         let listener = loop {
             let bound = match TcpListener::bind(("0.0.0.0", self.preferred_port)).await {
-                Ok(l) => Ok(l),
+                Err(_) if patience > 0 => {
+                    patience -= 1;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
                 Err(_) => TcpListener::bind(("0.0.0.0", 0)).await,
+                bound => bound,
             };
             match bound {
                 Ok(l) => break l,

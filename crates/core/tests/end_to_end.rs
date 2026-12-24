@@ -342,3 +342,14 @@ async fn sends_new_files_from_a_folder() {
     tx.engine.delete(&[id]).unwrap();
     assert!(edited.exists() && old.exists() && kept.exists());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_keeps_its_port_when_it_restarts() {
+    let port = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+    let rx = pc(Role::Receiver, port);
+    for n in 0..30 {
+        addr(&rx).await;
+        assert_eq!(rx.engine.snapshot().port, Some(port), "after {n} restarts");
+        rx.engine.set_name(&format!("Server {n}")).unwrap();
+    }
+}

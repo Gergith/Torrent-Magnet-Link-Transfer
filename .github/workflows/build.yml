@@ -100,6 +100,7 @@ jobs:
           Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.6.0/link-relay-0.6.0-windows-setup.exe" -OutFile old.exe
           Start-Process ./old.exe -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Link Relay\link-relay.exe"
+          if (-not (Test-Path $run)) { New-Item $run | Out-Null }
           Set-ItemProperty $run 'Link Relay' "$exe --hidden"
           Start-Process $exe
           Start-Sleep 6

@@ -7,6 +7,7 @@ What changed in each version of Torrent Link Relay, called Link Relay up to 0.6.
 - Link Relay is now called Torrent Link Relay. An update keeps your pairing, list and settings.
 - The headless server is now `torrent-link-relay-server`, also as a Docker image, and its settings start with `TORRENT_LINK_RELAY_`. If you run it, set it up again from the guide.
 - Opened links can clear themselves from the list, once opened or after a day, a week or a month. Choose it in Settings.
+- The server keeps its usual port after it restarts or is renamed. Sometimes it took another one, so pairing by IP address failed.
 - The app is now licensed under the AGPLv3 instead of the MIT license.
 
 ## 0.6.0 (2026-12-23)
