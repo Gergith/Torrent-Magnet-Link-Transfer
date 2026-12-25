@@ -52,7 +52,7 @@ The automatic tests here run a client and a server together on one machine, with
 | Switching between client and server | – | – | ✅ |
 | Updating from inside the app | ✅ macOS and Windows | ✅ Linux | – |
 | Updating automatically | ✅ macOS and Windows | ✅ Linux | – |
-| Updating from Link Relay 0.6.0 to the new name, without a second copy | – | – | ✅ Windows and Linux packages. On macOS, only the renaming |
+| Updating from Link Relay 0.6.0 to the new name, without a second copy | – | – | ✅ macOS, Windows and Linux |
 | Window that fits its contents | – | ✅ Linux | – |
 | Refusing an update that was tampered with | – | ✅ Linux | – |
 | Handing links to qBittorrent by command (headless) | – | ✅ | ✅ |
